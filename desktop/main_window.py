@@ -1079,7 +1079,8 @@ class SplintFitStudioWindow(QMainWindow):
             self._render_scene()
             if not stay_on_step:
                 self._go_to_step(3)
-            self._set_status("Đã tạo xong nẹp 2 mảnh và lưới Quad sẵn sàng cho Fusion 360 Form!", "success")
+            n_pieces = len(res.get("pieces") or [res])
+            self._set_status(f"Đã tạo xong nẹp {n_pieces} mảnh và lưới Quad sẵn sàng cho Fusion 360 Form!", "success")
             return True
         except (DesignProblem, ValueError) as exc:
             self._set_status(str(exc), "error")
