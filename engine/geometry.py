@@ -49,9 +49,9 @@ class Parameters:
     rim_flare_mm: float = 1.4
     thumb_opening: bool = False
     thumb_side: str = 'plus'
-    thumb_height_mm: float = 42.0
-    thumb_depth_deg: float = 28.0
-    thumb_center_from_distal_mm: float = 28.0
+    thumb_height_mm: float = 38.0
+    thumb_depth_deg: float = 22.0
+    thumb_center_from_distal_mm: float = 24.0
 
 
 def triangles(mesh):
@@ -285,10 +285,10 @@ def suggested_points(mesh):
                         thumb_side = 'minus'
                     t_z0 = min(thumb_zs)
                     t_z1 = max(thumb_zs)
-                    # Center the thumb arch slightly proximal to the web-space exit so both base & thumb clear cleanly
-                    arch_center_z = t_z0 + 4.0
-                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 14.0, 62.0)), 1)
-                    thumb_height_mm = round(float(np.clip((t_z1 - t_z0) + 22.0, 42.0, 62.0)), 1)
+                    # Center the thumb arch cleanly at the thumb exit; keep height snug (34-42 mm) so the palm stays well-wrapped
+                    arch_center_z = t_z0 + 6.0
+                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 14.0, 56.0)), 1)
+                    thumb_height_mm = round(float(np.clip((t_z1 - t_z0) * 0.75 + 14.0, 34.0, 42.0)), 1)
                     thumb_detected = True
     except Exception:
         palm_max = safe_hi

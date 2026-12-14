@@ -198,8 +198,8 @@ class ScanFit:
         self.centers = np.asarray(cs)
         self.radii = np.asarray(rs)
         if allow_palm and len(zs) >= 6:
-            # Outer-envelope longitudinal smoothing: smoothly bridges the thumb-web step without ever shrinking into skin
-            smooth_r = gaussian_filter1d(self.radii, sigma=2.2, axis=0, mode='nearest')
+            # Gentle outer-envelope smoothing: eliminates thumb-web step while hugging the wrist/palm closely
+            smooth_r = gaussian_filter1d(self.radii, sigma=1.4, axis=0, mode='nearest')
             self.radii = np.maximum(self.radii, smooth_r)
         self.interp = RegularGridInterpolator((zs, self.theta), self.radii, bounds_error=True)
         self.radius_min = float(self.radii.min())
@@ -351,7 +351,7 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         if p.seam_gap_mm <= 0:
             raise DesignProblem('Mẫu hai mảnh cần khe mở dương.', fit.roi)
         gap = p.seam_gap_mm / 2
-        r_ref = max(fit.radius_min, fit.radius_median * 0.45) if getattr(p, 'thumb_opening', False) else fit.radius_min
+        r_ref = max(fit.radius_min, fit.radius_median * 0.78) if getattr(p, 'thumb_opening', False) else fit.radius_min
         if gap >= r_ref * 0.5:
             raise DesignProblem('Khe mở quá rộng so với kích thước chi.', fit.roi)
         half = np.pi / 2 - np.arcsin(gap / r_ref)
@@ -445,7 +445,7 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
     if thumb_opening and len(collision_points):
         # Exclude vertices in the palm/thumb-web exit band (where the detached thumb exits through the arch)
         rel_z = (collision_points - fit.origin) @ fit.z
-        palm_band = rel_z >= (thumb_center_z - max(12.0, 0.5 * thumb_height_mm) - 10.0)
+        palm_band = rel_z >= (thumb_center_z - max(18.0, 0.5 * thumb_height_mm) - 18.0)
         collision_points = collision_points[~palm_band]
     count = confirmed_wall_samples(collision_points, shell)
     if count:
