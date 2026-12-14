@@ -665,9 +665,9 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
-        self.sp_thumb_h = self._dspin(24.0, 65.0, 44.0, 2.0, " mm")
-        self.sp_thumb_deg = self._dspin(12.0, 48.0, 30.0, 2.0, "°")
-        self.sp_thumb_dist = self._dspin(14.0, 70.0, 28.0, 2.0, " mm")
+        self.sp_thumb_h = self._dspin(24.0, 72.0, 48.0, 2.0, " mm")
+        self.sp_thumb_deg = self._dspin(12.0, 56.0, 36.0, 2.0, "°")
+        self.sp_thumb_dist = self._dspin(12.0, 75.0, 28.0, 2.0, " mm")
 
         form.addRow("Khoảng hở thoáng da:", self.sp_clearance)
         form.addRow("Độ dày lớp lót mút:", self.sp_padding)
@@ -1025,10 +1025,21 @@ class SplintFitStudioWindow(QMainWindow):
         self.sl_prox.setValue(0)
         self.sl_dist.setRange(30, span)
         self.sl_dist.setValue(span)
-        self.sl_ang.setValue(0)
+        if use_palm and sf.get("thumb_detected"):
+            self.sl_ang.setValue(int(round(sf.get("thumb_seam_angle_deg", 0.0))))
+            t_idx = self.cmb_thumb_side.findData(sf.get("thumb_side", "plus"))
+            if t_idx >= 0:
+                self.cmb_thumb_side.setCurrentIndex(t_idx)
+            self.sp_thumb_dist.setValue(float(sf.get("thumb_center_from_distal_mm", 28.0)))
+            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 48.0)))
+        else:
+            self.sl_ang.setValue(0)
         self._syncing_sliders = False
-        mode_txt = "vùng bàn tay (có cửa ngón cái)" if use_palm else "vùng cẳng tay–cổ tay"
-        self.safe_zone_pill.setText(f"✓ Tự động khóa {mode_txt}: dài tối đa {span} mm")
+        if use_palm and sf.get("thumb_detected"):
+            self.safe_zone_pill.setText(f"✓ Tự nhận diện ngón cái & căn đúng cửa mở: dài {span} mm")
+        else:
+            mode_txt = "vùng bàn tay (có cửa ngón cái)" if use_palm else "vùng cẳng tay–cổ tay"
+            self.safe_zone_pill.setText(f"✓ Tự động khóa {mode_txt}: dài tối đa {span} mm")
         self._sync_landmarks_from_sliders()
 
     def _sync_landmarks_from_sliders(self, changed: str | None = None):

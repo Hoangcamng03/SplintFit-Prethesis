@@ -7,6 +7,7 @@ The full perforated quad surface and the simple Fusion 360 Form base are separat
 import numpy as np
 import pyvista as pv
 from scipy.interpolate import RegularGridInterpolator
+from scipy.ndimage import gaussian_filter1d
 
 
 def validate_cast_parameters(p):
@@ -24,9 +25,9 @@ def validate_cast_parameters(p):
         'hand_notch_width_deg': (30, 140),
         'hand_notch_angle_deg': (-180, 180),
         'rim_flare_mm': (0, 5.0),
-        'thumb_height_mm': (20, 70),
-        'thumb_depth_deg': (10, 50),
-        'thumb_center_from_distal_mm': (12, 85),
+        'thumb_height_mm': (20, 75),
+        'thumb_depth_deg': (10, 58),
+        'thumb_center_from_distal_mm': (10, 85),
     }
     for key, (lo, hi) in ranges.items():
         if not hasattr(p, key):
@@ -36,14 +37,8 @@ def validate_cast_parameters(p):
             raise ValueError('Thông số mẫu nẹp không hợp lệ: ' + key)
 
 
-def _segments(mesh, origin, z, x, y, allow_multi_loop=False):
-    """Read observed section segments.
-
-    In standard forearm-wrist mode (allow_multi_loop=False), enforces a single closed cycle.
-    In Wrist-Hand Thumb-Opening mode (allow_multi_loop=True), allows 1-3 closed loops
-    (palm + separated thumb) and keeps the largest-perimeter loop (main palm), while
-    still strictly rejecting open scan holes and >=4 separated finger loops.
-    """
+def _extract_closed_loops(mesh, origin, z, x, y):
+    """Return list of (xy, loop_edges, perimeter, centroid_xy) sorted by descending perimeter."""
     section = mesh.slice(normal=z, origin=origin).clean(tolerance=1e-6, absolute=True)
     edges = []
     lines = np.asarray(section.lines)
@@ -66,9 +61,10 @@ def _segments(mesh, origin, z, x, y, allow_multi_loop=False):
         adj[int(a)].append(int(b))
         adj[int(b)].append(int(a))
 
-    # Extract all closed loops
     unvisited = set(int(v) for v in verts)
-    loops = []
+    relative = section.points - origin
+    xy = np.column_stack((relative @ x, relative @ y))
+    loop_infos = []
     while unvisited:
         start_v = next(iter(unvisited))
         comp = set()
@@ -79,27 +75,30 @@ def _segments(mesh, origin, z, x, y, allow_multi_loop=False):
                 comp.add(v)
                 todo.extend(adj[v])
         unvisited -= comp
-        loops.append(comp)
+        mask = np.isin(edges[:, 0], list(comp))
+        loop_edges = edges[mask]
+        perim = float(np.sum(np.linalg.norm(section.points[loop_edges[:, 1]] - section.points[loop_edges[:, 0]], axis=1)))
+        c_xy = xy[list(comp)].mean(axis=0)
+        loop_infos.append((xy, loop_edges, perim, c_xy))
+    loop_infos.sort(key=lambda item: item[2], reverse=True)
+    return loop_infos
 
+
+def _segments(mesh, origin, z, x, y, allow_multi_loop=False):
+    """Read observed section segments.
+
+    In standard forearm-wrist mode (allow_multi_loop=False), enforces a single closed cycle.
+    In Wrist-Hand Thumb-Opening mode (allow_multi_loop=True), allows 1-3 closed loops
+    (palm + separated thumb) and keeps the largest-perimeter loop (main palm), while
+    still strictly rejecting open scan holes and >=4 separated finger loops.
+    """
+    loops = _extract_closed_loops(mesh, origin, z, x, y)
     if len(loops) > 1:
         if not allow_multi_loop:
             raise ValueError('Có nhiều vòng mặt cắt (ví dụ ngón tay rời). Thu vùng dưới các ngón hoặc bật chế độ Nẹp cổ tay–bàn tay có cửa ngón cái.')
         if len(loops) >= 4:
             raise ValueError('Vùng chọn đã đi vào 4 ngón tay rời. Hãy thu ngắn đầu bàn tay về nếp lằn gan tay xa.')
-        # Select the largest-perimeter closed loop (main palm, excluding separated thumb loop)
-        best_loop = None
-        best_perim = -1.0
-        for comp in loops:
-            mask = np.isin(edges[:, 0], list(comp))
-            perim = float(np.sum(np.linalg.norm(section.points[edges[mask, 1]] - section.points[edges[mask, 0]], axis=1)))
-            if perim > best_perim:
-                best_perim = perim
-                best_loop = comp
-        edges = edges[np.isin(edges[:, 0], list(best_loop))]
-
-    relative = section.points - origin
-    xy = np.column_stack((relative @ x, relative @ y))
-    return xy, edges
+    return loops[0][0], loops[0][1]
 
 
 def _cross(a, b):
@@ -130,12 +129,50 @@ class ScanFit:
         # <= 3.5 mm spacing; 128 angular samples.
         zs = np.linspace(self.start, self.end, max(44, int((self.end - self.start) / 3.5) + 1))
         self.theta = np.linspace(-np.pi, np.pi, 129)
-        cs, rs = [], []
+        slices_data = []
+        raw_cs = []
         for zvalue in zs:
             try:
                 xy, edges = _segments(mesh, self.origin + self.z * zvalue, self.z, self.x, self.y, allow_multi_loop=allow_palm)
                 loop_verts = np.unique(edges)
                 c = (xy[loop_verts].min(axis=0) + xy[loop_verts].max(axis=0)) / 2
+                slices_data.append((zvalue, xy, edges))
+                raw_cs.append(c)
+            except ValueError as exc:
+                raise DesignProblem(f'Mặt cắt cách đầu vùng {zvalue - self.start:.1f} mm: {exc}', roi) from exc
+        raw_cs = np.asarray(raw_cs)
+        if allow_palm and len(zs) >= 6:
+            smooth_cs = gaussian_filter1d(raw_cs, sigma=2.0, axis=0, mode='nearest')
+        else:
+            smooth_cs = raw_cs
+
+        cs, rs = [], []
+        for idx, (zvalue, xy, edges) in enumerate(slices_data):
+            c = smooth_cs[idx]
+            a, b = xy[edges[:, 0]] - c, xy[edges[:, 1]] - c
+            delta = b - a
+            radii = []
+            try:
+                for theta in self.theta:
+                    direction = np.array([np.cos(theta), np.sin(theta)])
+                    den = _cross(direction, delta)
+                    good = abs(den) > 1e-10
+                    rr = np.divide(_cross(a, delta), den, out=np.zeros(len(a)), where=good)
+                    tt = np.divide(_cross(a, direction), den, out=np.zeros(len(a)), where=good)
+                    hits = np.sort(rr[good & (rr > 1e-6) & (tt >= -1e-8) & (tt <= 1 + 1e-8)])
+                    hits = hits[np.r_[True, np.diff(hits) > 1e-4]] if len(hits) else hits
+                    if len(hits) == 0:
+                        # Fallback to raw slice center if smoothed center drifted outside a thin palm slice
+                        raise ValueError('Mặt cắt không khép kín quanh tâm.')
+                    if len(hits) != 1:
+                        if allow_palm:
+                            radii.append(hits[-1])
+                            continue
+                        raise ValueError('Mặt cắt không phù hợp mẫu một vòng hướng tâm; không tự suy đoán vùng lõm/ngón cái.')
+                    radii.append(hits[0])
+            except ValueError:
+                # Retry cleanly with raw slice center if needed
+                c = raw_cs[idx]
                 a, b = xy[edges[:, 0]] - c, xy[edges[:, 1]] - c
                 delta = b - a
                 radii = []
@@ -148,21 +185,22 @@ class ScanFit:
                     hits = np.sort(rr[good & (rr > 1e-6) & (tt >= -1e-8) & (tt <= 1 + 1e-8)])
                     hits = hits[np.r_[True, np.diff(hits) > 1e-4]] if len(hits) else hits
                     if len(hits) == 0:
-                        raise ValueError('Mặt cắt không khép kín quanh tâm.')
+                        raise DesignProblem(f'Mặt cắt cách đầu vùng {zvalue - self.start:.1f} mm: Mặt cắt không khép kín quanh tâm.', roi)
                     if len(hits) != 1:
                         if allow_palm:
-                            # Outer-envelope hit safely wraps mild palm/thenar concavity without skin penetration
                             radii.append(hits[-1])
                             continue
-                        raise ValueError('Mặt cắt không phù hợp mẫu một vòng hướng tâm; không tự suy đoán vùng lõm/ngón cái.')
+                        raise DesignProblem(f'Mặt cắt cách đầu vùng {zvalue - self.start:.1f} mm: Mặt cắt không phù hợp mẫu một vòng hướng tâm.', roi)
                     radii.append(hits[0])
-                cs.append(c)
-                rs.append(radii)
-            except ValueError as exc:
-                raise DesignProblem(f'Mặt cắt cách đầu vùng {zvalue - self.start:.1f} mm: {exc}', roi) from exc
+            cs.append(c)
+            rs.append(radii)
         self.zs = zs
         self.centers = np.asarray(cs)
         self.radii = np.asarray(rs)
+        if allow_palm and len(zs) >= 6:
+            # Outer-envelope longitudinal smoothing: smoothly bridges the thumb-web step without ever shrinking into skin
+            smooth_r = gaussian_filter1d(self.radii, sigma=2.2, axis=0, mode='nearest')
+            self.radii = np.maximum(self.radii, smooth_r)
         self.interp = RegularGridInterpolator((zs, self.theta), self.radii, bounds_error=True)
         self.radius_min = float(self.radii.min())
         self.radius_median = float(np.median(self.radii))
@@ -351,8 +389,9 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         theta = low_arr + (high_arr - low_arr) * uv[:, 0]
         relative = (theta - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2 * np.pi) - np.pi
         width = np.deg2rad(p.hand_notch_width_deg) / 2
-        # Smooth anatomical U-shaped distal cutout for wrist/thumb-base mobility
-        dip = p.hand_notch_depth_mm * np.maximum(0, 1 - (relative / width) ** 2) ** 2
+        # Smooth anatomical U-shaped distal cutout for wrist-only mode; keep clean straight palmar rim in v4.0 thumb-opening mode
+        effective_notch = 0.0 if thumb_opening else p.hand_notch_depth_mm
+        dip = effective_notch * np.maximum(0, 1 - (relative / width) ** 2) ** 2
         z = fit.start + uv[:, 1] * (length - dip)
         raw, normals = fit.points_normals(theta, z)
         offsets = np.full(len(raw), p.clearance_mm + p.padding_mm)

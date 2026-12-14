@@ -9,6 +9,31 @@
 
 ---
 
+## Mốc 15 — 14/12/2026: Tự động định vị 3D ngón cái & Làm mượt chuyển tiếp lòng bàn tay (Fix lệch lỗ ngón cái trên v4.0)
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Khi kiểm tra trực quan file xuất `CASE-001-1_holes.obj` trong **MeshLab** và trên giao diện 3D (`Artec3D_Eva_Arm_arm.stl`), phát hiện 2 lỗi hình học ở chế độ v4.0:
+1. **Cửa mở ngón cái bị lệch 90° khỏi ngón cái thực tế:** Trước đó góc tách 2 mảnh mặc định ở `0°` (theo trục PCA tùy ý), khiến đường tách nằm trên mặt mu/lòng bàn tay còn thân mảnh nẹp lại trùm qua gốc ngón cái.
+2. **Gờ gập sắc ở mép lòng bàn tay:** Do bán kính mặt cắt nhảy bậc đột ngột tại vị trí vòng ngón cái tách khỏi lòng bàn tay, đồng thời rãnh chữ U cổ tay (`hand_notch_depth_mm = 22 mm`) vẫn bị cộng dồn lên đầu bàn tay.
+
+**Giải pháp đã triển khai (`engine/geometry.py`, `engine/cast_template.py`, `desktop/main_window.py`):**
+- **Tự động định vị tâm 3D vòng ngón cái (`_extract_closed_loops` + `suggested_points`):** Quét dải lát cắt vùng lòng bàn tay có 2–3 vòng kín, lấy vector từ tâm lòng bàn tay (vòng lớn nhất) sang tâm vòng ngón cái (vòng lớn thứ 2) để tính chính xác góc hướng ngón cái và vị trí `z` tách ngón. Khi người dùng bật chế độ v4.0, app tự động xoay thanh trượt `3. Xoay hướng tách 2 mảnh`, tự chọn đúng `Phía cửa ngón cái` (`+90°` hoặc `-90°`) và tự căn tọa độ `thumb_center_from_distal_mm` sao cho **mảnh 1 nằm mặt lòng, mảnh 2 nằm mặt mu, đường tách đi đúng cạnh ngón cái–ngón út và vòm mở ngón cái nằm chính giữa gốc ngón cái**.
+- **Làm mượt 2 bước không xâm lấn da (`ScanFit`):** Làm mượt đường tâm mặt cắt theo trục dọc trước khi chiếu tia đo bán kính, sau đó áp dụng làm mượt bao ngoài `max(raw, gaussian_smooth)` để xóa sạch gờ gập vùng kẽ ngón cái mà vẫn đảm bảo toán học không bao giờ thu hẹp thành nẹp vào sát da.
+- **Tắt rãnh chữ U cổ tay ở chế độ v4.0 (`effective_notch = 0`):** Giữ mép đầu bàn tay phẳng, gọn theo nếp lằn gan tay xa.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **`Artec3D_Eva_Arm_arm.stl` (144.086 mặt):** Tự nhận diện ngón cái `auto_thumb_detected = True`, tự xoay góc tách về **`69°`** (`Cạnh trái -90°`, `dist = 21,9 mm`) → dựng thành công **2 mảnh (`257,0 mm`, 36 lỗ thoáng, 1.008 ô Quad)**, 4/4 tiêu chí an toàn hình học **Đạt**, ngón cái thoát chính giữa vòm mở.
+- **`Hand and Forearm - Full.stl` (158.894 mặt):** Tự nhận diện ngón cái `auto_thumb_detected = True`, tự xoay góc tách về **`56°`** (`Cạnh trái -90°`, `dist = 14,0 mm`) → dựng thành công **2 mảnh (`286,0 mm`, 46 lỗ thoáng, 1.176 ô Quad)**, 5 file xuất đều đạt **100% All-Quad (4 đỉnh/mặt)**.
+- **Kiểm thử hồi quy tự động (`tests/test_desktop_app.py`):** Đạt **OK** trên cả luồng v3.2 và v4.0.
+
+### 3. Nghi vấn / Rủi ro đang mở
+- Cần kiểm tra thực tế trên MeshLab / Fusion 360 của người dùng với 3–5 mẫu tay KIRI thật (tay trái & tay phải) để xác nhận độ mượt sau `Convert → T-Splines`.
+
+### 4. Bước tiếp theo cần làm ngay
+- Người dùng mở lại app trên Desktop (đã tự cập nhật ngay), xuất lại `CASE-001-1_holes.obj` và kiểm tra trực tiếp trong MeshLab / Fusion 360.
+
+---
+
 ## Mốc 14 — 14/12/2026: Hoàn thành Giai đoạn 2 — Nâng cấp v4.0 (Nẹp cổ tay–bàn tay có cửa ngón cái) & Đóng gói hồ sơ Pre-thesis
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

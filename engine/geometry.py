@@ -237,8 +237,15 @@ def suggested_points(mesh):
                 radius_est = float(np.median(good_radii))
 
         # Also probe how far into the palm (1-2 closed loops, before 4-finger split) v4 Wrist-Hand mode can extend
+        # and auto-detect the exact 3D thumb loop angle & z-location so the thumb opening aligns directly to the thumb!
         palm_max = safe_hi
+        thumb_detected = False
+        thumb_seam_angle_deg = 0.0
+        thumb_side = 'plus'
+        thumb_center_from_distal_mm = 28.0
+        thumb_height_mm = 48.0
         if best_len >= 4:
+            from cast_template import _extract_closed_loops
             for idx in range(best_start + best_len - 1, len(probe_fracs)):
                 zv = lo + float(probe_fracs[idx]) * (hi - lo)
                 try:
@@ -249,8 +256,47 @@ def suggested_points(mesh):
             # Keep a small safety inset before finger split
             if palm_max > safe_hi + 12.0:
                 palm_max = max(safe_hi, palm_max - 6.0)
+            # Fine-probe the palm band to locate the exact separated thumb loop (2nd largest closed loop)
+            if palm_max > safe_hi + 8.0:
+                thumb_vecs = []
+                thumb_zs = []
+                for zv in np.linspace(safe_hi - 8.0, palm_max + 8.0, 22):
+                    try:
+                        loops = _extract_closed_loops(mesh, origin + z * zv, z, x, y)
+                        if len(loops) in (2, 3):
+                            palm_c = loops[0][3]
+                            thumb_c = loops[1][3]
+                            v = thumb_c - palm_c
+                            if np.linalg.norm(v) > 8.0:
+                                thumb_vecs.append(v)
+                                thumb_zs.append(float(zv))
+                    except Exception:
+                        continue
+                if thumb_vecs:
+                    mean_v = np.mean(thumb_vecs, axis=0)
+                    thumb_ang = float(np.degrees(np.arctan2(mean_v[1], mean_v[0])))
+                    # Align side_pt (theta=0) perpendicular to thumb so the radial seam (+90 or -90) lands DEAD-CENTER on the thumb
+                    a = (thumb_ang - 90.0) % 360.0
+                    if a < 180.0:
+                        thumb_seam_angle_deg = round(a, 1)
+                        thumb_side = 'plus'
+                    else:
+                        thumb_seam_angle_deg = round(a - 180.0, 1)
+                        thumb_side = 'minus'
+                    t_z0 = min(thumb_zs)
+                    t_z1 = max(thumb_zs)
+                    # Center the thumb arch slightly proximal to the web-space exit so both base & thumb clear cleanly
+                    arch_center_z = t_z0 + 4.0
+                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 14.0, 62.0)), 1)
+                    thumb_height_mm = round(float(np.clip((t_z1 - t_z0) + 22.0, 42.0, 62.0)), 1)
+                    thumb_detected = True
     except Exception:
         palm_max = safe_hi
+        thumb_detected = False
+        thumb_seam_angle_deg = 0.0
+        thumb_side = 'plus'
+        thumb_center_from_distal_mm = 28.0
+        thumb_height_mm = 48.0
 
     # Center origin laterally on the valid forearm-wrist segment so 3D rings sit dead-center
     seg_pts = pts[(values >= safe_lo) & (values <= safe_hi)]
@@ -283,6 +329,11 @@ def suggested_points(mesh):
             'safe_span_mm': round(float(safe_hi - safe_lo), 1),
             'palm_span_mm': round(float(palm_max - safe_lo), 1),
             'radius_est_mm': round(float(radius_est), 2),
+            'thumb_detected': bool(thumb_detected),
+            'thumb_seam_angle_deg': float(thumb_seam_angle_deg),
+            'thumb_side': str(thumb_side),
+            'thumb_center_from_distal_mm': float(thumb_center_from_distal_mm),
+            'thumb_height_mm': float(thumb_height_mm),
         },
     }
 
