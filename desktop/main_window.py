@@ -755,6 +755,21 @@ class SplintFitStudioWindow(QMainWindow):
         c_chk, self.checks_layout = _make_card("Kiểm tra an toàn hình học")
         lay.addWidget(c_chk)
 
+        c_fit, l_fit = _make_card("Khuyến cáo chỉnh độ rộng / ôm khít của nẹp")
+        fit_guide = QLabel(
+            "• <b>Muốn nẹp ôm khít (hẹp) hơn:</b> Quay lại <b>Bước 3 → 1. Tình trạng tay</b> chọn "
+            "<b>Ôm sát (Không lót mút)</b> (1,3 mm), hoặc mở <i>Tinh chỉnh nâng cao</i> giảm <b>Khoảng hở da</b> / <b>Khe hở ghép 2 mảnh</b>.<br>"
+            "• <b>Muốn nẹp rộng / thoáng hơn (tay sưng, có lót mút):</b> Vào <b>Bước 3 → 1. Tình trạng tay</b> chọn "
+            "<b>Đang sưng (Thoáng + lót dày)</b> (3,5 mm), hoặc tăng <b>Khoảng hở da</b> / <b>Độ dày lớp lót</b>.<br>"
+            "• <b>Muốn chỉnh lỗ xỏ ngón cái rộng/hẹp hoặc dịch lên/xuống:</b> Vào <b>Bước 2</b> để chỉnh hướng tách 2 mảnh (hoặc tắt/bật cửa ngón cái), "
+            "hoặc vào <b>Bước 3 → Tinh chỉnh nâng cao</b> chỉnh <b>Cao cửa ngón cái</b>, <b>Độ mở (°)</b> và <b>Cách đầu bàn tay</b>."
+        )
+        fit_guide.setProperty("class", "muted")
+        fit_guide.setTextFormat(Qt.TextFormat.RichText)
+        fit_guide.setWordWrap(True)
+        l_fit.addWidget(fit_guide)
+        lay.addWidget(c_fit)
+
         c_msg, l_msg = _make_card("Ghi chú cho Autodesk Fusion 360 Form")
         self.lbl_notes = QLabel("Chưa tạo mô hình nẹp.")
         self.lbl_notes.setProperty("class", "muted")
@@ -937,7 +952,8 @@ class SplintFitStudioWindow(QMainWindow):
             QApplication.processEvents()
             mesh = read_mesh(path, scale=scale_mm)
             self._activate_scan(mesh, Path(path).name)
-            self._set_status(f"Đã nạp {Path(path).name} & tự động khóa vùng an toàn cổ tay.", "success")
+            if not self.chk_auto_build.isChecked():
+                self._set_status(f"Đã nạp {Path(path).name} & tự động nhận diện vùng đặt nẹp tối ưu.", "success")
         except Exception as exc:
             self._set_status(str(exc), "error")
         finally:
@@ -995,16 +1011,46 @@ class SplintFitStudioWindow(QMainWindow):
         self.scan_summary_card.show()
         self.scene_badge.setText(f"{self.source_name} • {st['triangles']:,} mặt")
 
+        # Auto-detect optimal splint mode from scan anatomy (full hand + thumb -> v4.0; forearm only -> v3.2)
+        auto_thumb = bool(
+            self.safe_frame
+            and self.safe_frame.get("thumb_detected")
+            and (self.safe_frame.get("palm_span_mm", 0.0) > self.safe_frame.get("safe_span_mm", 0.0) + 12.0)
+        )
+        self.chk_thumb_mode.blockSignals(True)
+        self.chk_thumb_mode.setChecked(auto_thumb)
+        self.chk_thumb_mode.blockSignals(False)
+        self.thumb_side_wrap.setVisible(auto_thumb)
+        if auto_thumb:
+            self.sp_notch_depth.setValue(0.0)
+
         self._reset_safe_sliders()
         self._render_scene(reset_cam=True)
         if self.chk_auto_build.isChecked():
             ok = self.run_build(stay_on_step=True)
+            if not ok and auto_thumb:
+                # Safe automatic fallback to v3.2 forearm-wrist mode if palm topology cannot be wrapped cleanly
+                self.chk_thumb_mode.blockSignals(True)
+                self.chk_thumb_mode.setChecked(False)
+                self.chk_thumb_mode.blockSignals(False)
+                self.thumb_side_wrap.setVisible(False)
+                self._reset_safe_sliders()
+                ok = self.run_build(stay_on_step=True)
+                auto_thumb = False
             if ok:
                 self._go_to_step(1)
-                self._set_status(
-                    "Đã tự động xác định 3 mốc (1. Đầu khuỷu, 2. Cổ tay, 3. Mặt nẹp) và dựng sẵn nẹp 2 mảnh! Bạn có thể kéo 3 thanh trượt để chỉnh lại vị trí.",
-                    "success",
-                )
+                if auto_thumb:
+                    self._set_status(
+                        "Đã tự nhận diện bàn tay & ngón cái → dựng sẵn nẹp cổ tay–bàn tay có cửa xỏ ngón cái! "
+                        "Muốn nẹp ôm khít hơn hoặc rộng hơn, sang Bước 3 chọn Tình trạng tay (Ôm sát / Ổn định / Đang sưng).",
+                        "success",
+                    )
+                else:
+                    self._set_status(
+                        "Đã tự động khóa vùng cẳng tay–cổ tay và dựng sẵn nẹp 2 mảnh! "
+                        "Muốn nẹp ôm khít hơn hoặc rộng hơn, sang Bước 3 chọn Tình trạng tay (Ôm sát / Ổn định / Đang sưng).",
+                        "success",
+                    )
 
     def _on_thumb_mode_toggled(self, checked: bool):
         self.thumb_side_wrap.setVisible(checked)
