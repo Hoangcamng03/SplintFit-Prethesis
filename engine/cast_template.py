@@ -13,6 +13,10 @@ def validate_cast_parameters(p):
     for key in ('cast_template', 'ventilation'):
         if type(getattr(p, key)) is not bool:
             raise ValueError('Tùy chọn tạo nẹp phải là đúng/sai.')
+    if hasattr(p, 'thumb_opening') and type(p.thumb_opening) is not bool:
+        raise ValueError('Tùy chọn cửa ngón cái phải là đúng/sai.')
+    if hasattr(p, 'thumb_side') and p.thumb_side not in ('plus', 'minus'):
+        raise ValueError('Phía cửa ngón cái phải là plus hoặc minus.')
     ranges = {
         'hole_pitch_mm': (15, 45),
         'hole_ratio': (0.2, 0.68),
@@ -20,6 +24,9 @@ def validate_cast_parameters(p):
         'hand_notch_width_deg': (30, 140),
         'hand_notch_angle_deg': (-180, 180),
         'rim_flare_mm': (0, 5.0),
+        'thumb_height_mm': (20, 70),
+        'thumb_depth_deg': (10, 50),
+        'thumb_center_from_distal_mm': (12, 85),
     }
     for key, (lo, hi) in ranges.items():
         if not hasattr(p, key):
@@ -29,8 +36,14 @@ def validate_cast_parameters(p):
             raise ValueError('Thông số mẫu nẹp không hợp lệ: ' + key)
 
 
-def _segments(mesh, origin, z, x, y):
-    """Read observed section segments, verifying a single cycle."""
+def _segments(mesh, origin, z, x, y, allow_multi_loop=False):
+    """Read observed section segments.
+
+    In standard forearm-wrist mode (allow_multi_loop=False), enforces a single closed cycle.
+    In Wrist-Hand Thumb-Opening mode (allow_multi_loop=True), allows 1-3 closed loops
+    (palm + separated thumb) and keeps the largest-perimeter loop (main palm), while
+    still strictly rejecting open scan holes and >=4 separated finger loops.
+    """
     section = mesh.slice(normal=z, origin=origin).clean(tolerance=1e-6, absolute=True)
     edges = []
     lines = np.asarray(section.lines)
@@ -52,15 +65,38 @@ def _segments(mesh, origin, z, x, y):
     for a, b in edges:
         adj[int(a)].append(int(b))
         adj[int(b)].append(int(a))
-    visited = set()
-    todo = [int(verts[0])]
-    while todo:
-        v = todo.pop()
-        if v not in visited:
-            visited.add(v)
-            todo.extend(adj[v])
-    if len(visited) != len(verts):
-        raise ValueError('Có nhiều vòng mặt cắt (ví dụ ngón tay rời). Thu vùng dưới các ngón hoặc dùng thiết kế chuyên biệt.')
+
+    # Extract all closed loops
+    unvisited = set(int(v) for v in verts)
+    loops = []
+    while unvisited:
+        start_v = next(iter(unvisited))
+        comp = set()
+        todo = [start_v]
+        while todo:
+            v = todo.pop()
+            if v not in comp:
+                comp.add(v)
+                todo.extend(adj[v])
+        unvisited -= comp
+        loops.append(comp)
+
+    if len(loops) > 1:
+        if not allow_multi_loop:
+            raise ValueError('Có nhiều vòng mặt cắt (ví dụ ngón tay rời). Thu vùng dưới các ngón hoặc bật chế độ Nẹp cổ tay–bàn tay có cửa ngón cái.')
+        if len(loops) >= 4:
+            raise ValueError('Vùng chọn đã đi vào 4 ngón tay rời. Hãy thu ngắn đầu bàn tay về nếp lằn gan tay xa.')
+        # Select the largest-perimeter closed loop (main palm, excluding separated thumb loop)
+        best_loop = None
+        best_perim = -1.0
+        for comp in loops:
+            mask = np.isin(edges[:, 0], list(comp))
+            perim = float(np.sum(np.linalg.norm(section.points[edges[mask, 1]] - section.points[edges[mask, 0]], axis=1)))
+            if perim > best_perim:
+                best_perim = perim
+                best_loop = comp
+        edges = edges[np.isin(edges[:, 0], list(best_loop))]
+
     relative = section.points - origin
     xy = np.column_stack((relative @ x, relative @ y))
     return xy, edges
@@ -90,14 +126,16 @@ class ScanFit:
         if np.any(counts > 2) or np.any(~(near_start | near_end)):
             raise DesignProblem('Vùng scan thiếu dữ liệu hoặc có cạnh lỗi; không tự vá lỗ trên vùng tiếp xúc da.', roi)
         self.roi = roi
+        allow_palm = bool(getattr(p, 'thumb_opening', False))
         # <= 3.5 mm spacing; 128 angular samples.
         zs = np.linspace(self.start, self.end, max(44, int((self.end - self.start) / 3.5) + 1))
         self.theta = np.linspace(-np.pi, np.pi, 129)
         cs, rs = [], []
         for zvalue in zs:
             try:
-                xy, edges = _segments(mesh, self.origin + self.z * zvalue, self.z, self.x, self.y)
-                c = (xy.min(axis=0) + xy.max(axis=0)) / 2
+                xy, edges = _segments(mesh, self.origin + self.z * zvalue, self.z, self.x, self.y, allow_multi_loop=allow_palm)
+                loop_verts = np.unique(edges)
+                c = (xy[loop_verts].min(axis=0) + xy[loop_verts].max(axis=0)) / 2
                 a, b = xy[edges[:, 0]] - c, xy[edges[:, 1]] - c
                 delta = b - a
                 radii = []
@@ -109,7 +147,13 @@ class ScanFit:
                     tt = np.divide(_cross(a, direction), den, out=np.zeros(len(a)), where=good)
                     hits = np.sort(rr[good & (rr > 1e-6) & (tt >= -1e-8) & (tt <= 1 + 1e-8)])
                     hits = hits[np.r_[True, np.diff(hits) > 1e-4]] if len(hits) else hits
+                    if len(hits) == 0:
+                        raise ValueError('Mặt cắt không khép kín quanh tâm.')
                     if len(hits) != 1:
+                        if allow_palm:
+                            # Outer-envelope hit safely wraps mild palm/thenar concavity without skin penetration
+                            radii.append(hits[-1])
+                            continue
                         raise ValueError('Mặt cắt không phù hợp mẫu một vòng hướng tâm; không tự suy đoán vùng lõm/ngón cái.')
                     radii.append(hits[0])
                 cs.append(c)
@@ -269,9 +313,10 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         if p.seam_gap_mm <= 0:
             raise DesignProblem('Mẫu hai mảnh cần khe mở dương.', fit.roi)
         gap = p.seam_gap_mm / 2
-        if gap >= fit.radius_min * 0.5:
+        r_ref = max(fit.radius_min, fit.radius_median * 0.45) if getattr(p, 'thumb_opening', False) else fit.radius_min
+        if gap >= r_ref * 0.5:
             raise DesignProblem('Khe mở quá rộng so với kích thước chi.', fit.roi)
-        half = np.pi / 2 - np.arcsin(gap / fit.radius_min)
+        half = np.pi / 2 - np.arcsin(gap / r_ref)
     else:
         half = np.deg2rad(p.coverage_deg) / 2
 
@@ -282,9 +327,28 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
     cols = max(4, int(2 * half * fit.radius_median / p.hole_pitch_mm))
     rows = max(7, int(length / p.hole_pitch_mm))
     rim_flare_mm = float(getattr(p, 'rim_flare_mm', 1.4))
+    thumb_opening = bool(getattr(p, 'thumb_opening', False))
+    thumb_side = str(getattr(p, 'thumb_side', 'plus'))
+    thumb_height_mm = float(getattr(p, 'thumb_height_mm', 42.0))
+    thumb_depth_rad = np.deg2rad(float(getattr(p, 'thumb_depth_deg', 28.0)))
+    thumb_center_z = fit.end - float(getattr(p, 'thumb_center_from_distal_mm', 28.0))
 
     def map_uv(uv):
-        theta = low + (high - low) * uv[:, 0]
+        # Smooth anatomical thumb-arch cutout along the radial seam (forms an oval thumb opening across 2 pieces)
+        z_base = fit.start + uv[:, 1] * length
+        low_arr = np.full(len(uv), low, dtype=float)
+        high_arr = np.full(len(uv), high, dtype=float)
+        if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
+            half_h = max(10.0, 0.5 * thumb_height_mm)
+            arch = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / half_h) ** 2) ** 2
+            # Plus seam (+90 deg) is at u=1 (high) for piece 1 and u=0 (low) for piece 2; minus seam is opposite
+            carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
+            if carve_high:
+                high_arr = high_arr - arch * thumb_depth_rad
+            else:
+                low_arr = low_arr + arch * thumb_depth_rad
+
+        theta = low_arr + (high_arr - low_arr) * uv[:, 0]
         relative = (theta - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2 * np.pi) - np.pi
         width = np.deg2rad(p.hand_notch_width_deg) / 2
         # Smooth anatomical U-shaped distal cutout for wrist/thumb-base mobility
@@ -339,6 +403,11 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
     collision_points = sample_points(mesh, maximum=15000)
     bounds = np.asarray(shell.bounds).reshape(3, 2)
     collision_points = collision_points[np.all((collision_points >= bounds[:, 0]) & (collision_points <= bounds[:, 1]), axis=1)]
+    if thumb_opening and len(collision_points):
+        # Exclude vertices in the palm/thumb-web exit band (where the detached thumb exits through the arch)
+        rel_z = (collision_points - fit.origin) @ fit.z
+        palm_band = rel_z >= (thumb_center_z - max(12.0, 0.5 * thumb_height_mm) - 10.0)
+        collision_points = collision_points[~palm_band]
     count = confirmed_wall_samples(collision_points, shell)
     if count:
         raise DesignProblem(f'Có {count} điểm scan nằm trong thành nẹp. Hãy tăng khoảng chừa thoáng hoặc kiểm tra vùng chọn.', fit.roi)

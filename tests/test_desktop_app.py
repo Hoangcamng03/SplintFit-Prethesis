@@ -86,6 +86,24 @@ class TestSplintFitDesktopApp(unittest.TestCase):
             self.assertIsNotNone(full_dir)
             self.assertTrue((full_dir / "shell_piece_1_prototype.stl").is_file())
             self.assertTrue((full_dir / "fusion_user_parameters.json").is_file())
+
+            # v4.0 Wrist-Hand + Thumb Opening mode test
+            win.chk_thumb_mode.setChecked(True)
+            win.cmb_thumb_side.setCurrentIndex(0)
+            ok_v4 = win.run_build(stay_on_step=True)
+            self.assertTrue(ok_v4)
+            self.assertEqual(len(win.build_result["pieces"]), 2)
+            win.chk_export_full.setChecked(False)
+            win.case_id_input.setText("THUMB")
+            v4_dir = win.run_export(override_dir=str(self.tmp_root / "v4_out"))
+            self.assertIsNotNone(v4_dir)
+            self.assertTrue((v4_dir / "THUMB-1.obj").is_file())
+            self.assertTrue((v4_dir / "THUMB-2.obj").is_file())
+            # Verify v4 Thumb-Opening OBJ is strictly All-Quad (4 vertices per face)
+            lines = (v4_dir / "THUMB-1.obj").read_text(encoding="utf-8").splitlines()
+            faces = [ln.split()[1:] for ln in lines if ln.startswith("f ")]
+            self.assertGreater(len(faces), 100)
+            self.assertTrue(all(len(f) == 4 for f in faces))
         finally:
             win.close()
 

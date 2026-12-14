@@ -47,6 +47,11 @@ class Parameters:
     hand_notch_width_deg: float = 75.0
     hand_notch_angle_deg: float = 0.0
     rim_flare_mm: float = 1.4
+    thumb_opening: bool = False
+    thumb_side: str = 'plus'
+    thumb_height_mm: float = 42.0
+    thumb_depth_deg: float = 28.0
+    thumb_center_from_distal_mm: float = 28.0
 
 
 def triangles(mesh):
@@ -230,8 +235,22 @@ def suggested_points(mesh):
             good_radii = [r for r in slice_radii[i0 : i1 + 1] if r is not None]
             if good_radii:
                 radius_est = float(np.median(good_radii))
+
+        # Also probe how far into the palm (1-2 closed loops, before 4-finger split) v4 Wrist-Hand mode can extend
+        palm_max = safe_hi
+        if best_len >= 4:
+            for idx in range(best_start + best_len - 1, len(probe_fracs)):
+                zv = lo + float(probe_fracs[idx]) * (hi - lo)
+                try:
+                    _segments(mesh, origin + z * zv, z, x, y, allow_multi_loop=True)
+                    palm_max = zv
+                except Exception:
+                    break
+            # Keep a small safety inset before finger split
+            if palm_max > safe_hi + 12.0:
+                palm_max = max(safe_hi, palm_max - 6.0)
     except Exception:
-        pass
+        palm_max = safe_hi
 
     # Center origin laterally on the valid forearm-wrist segment so 3D rings sit dead-center
     seg_pts = pts[(values >= safe_lo) & (values <= safe_hi)]
@@ -258,9 +277,11 @@ def suggested_points(mesh):
             'axis_y': [round(float(v), 6) for v in y],
             'safe_min_mm': round(float(safe_lo), 2),
             'safe_max_mm': round(float(safe_hi), 2),
+            'palm_max_mm': round(float(palm_max), 2),
             'default_start_mm': round(float(safe_lo), 2),
             'default_end_mm': round(float(safe_hi), 2),
             'safe_span_mm': round(float(safe_hi - safe_lo), 1),
+            'palm_span_mm': round(float(palm_max - safe_lo), 1),
             'radius_est_mm': round(float(radius_est), 2),
         },
     }

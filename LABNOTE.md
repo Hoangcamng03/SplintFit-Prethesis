@@ -9,6 +9,36 @@
 
 ---
 
+## Mốc 14 — 14/12/2026: Hoàn thành Giai đoạn 2 — Nâng cấp v4.0 (Nẹp cổ tay–bàn tay có cửa ngón cái) & Đóng gói hồ sơ Pre-thesis
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Để đưa phần mềm sát với yêu cầu cố định khớp cổ tay trong lâm sàng thực tế (*Wrist–Hand Orthosis*) và hoàn tất toàn bộ hạng mục Giai đoạn 2 của Pre-thesis:
+- **Phát triển nhánh thuật toán v4.0 (`engine/geometry.py`, `engine/cast_template.py`):**
+  - Mở rộng `suggested_points()` tự động dò thêm giới hạn lòng bàn tay (`palm_max_mm`) trước khi tách 4 ngón tay rời.
+  - Bổ sung chế độ tách vòng mặt cắt đa vòng trong `_segments(..., allow_multi_loop=True)`: khi cắt qua vùng lòng bàn tay có ngón cái tách ngang (2–3 vòng kín), thuật toán tự giữ **vòng chu vi lớn nhất (lòng bàn tay chính)** và loại bỏ vòng ngón cái rời, đồng thời vẫn từ chối tuyệt đối bề mặt hở (*No Hole Filling*) và từ chối vùng 4 ngón tay (`>= 4` vòng).
+  - Tạo **cửa mở ngón cái hình oval mượt** bằng biến dạng biên $C^1$ đối xứng trên mép bờ quay của cả 2 mảnh nẹp (`thumb_height_mm`, `thumb_depth_deg`, `thumb_center_from_distal_mm`), giữ **100% vỏ kín STL** và **100% lưới thuần tứ giác (All-Quad OBJ)** cho **Autodesk Fusion 360 Form (T-Spline)**.
+- **Tích hợp giao diện Desktop v4.0 (`desktop/main_window.py`):** Thêm ô chọn **`Chế độ v4.0: Nẹp cổ tay–bàn tay (có cửa mở ngón cái)`** và chọn phía ngón cái (`Cạnh phải +90° / Cạnh trái -90°`) ngay ở Bước 2, kèm 3 thông số tinh chỉnh kích thước cửa ngón cái trong mục Kỹ thuật viên.
+- **Đóng gói tài liệu Pre-thesis (`docs/`):**
+  - [docs/EXPERIMENTAL_PROTOCOL.md](docs/EXPERIMENTAL_PROTOCOL.md): Quy trình quét 3–5 tay thật bằng KIRI Engine, bảng đối chiếu thước dây 3 vị trí và bảng chấm điểm đeo thử mẫu in 3D tại lab.
+  - [docs/PRETHESIS_REPORT_OUTLINE.md](docs/PRETHESIS_REPORT_OUTLINE.md): Dàn ý báo cáo Pre-thesis 5 chương chuẩn Kỹ thuật Y sinh.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Kiểm thử tự động (`tests/test_desktop_app.py`):** PASS cả 2 chế độ (v3.2 cẳng tay–cổ tay hồi quy + v4.0 cổ tay–bàn tay có cửa ngón cái, xác minh `THUMB-1.obj` thuần tứ giác 4 đỉnh/mặt).
+- **Kiểm chứng thực tế trên 2 file quét toàn bộ bàn tay (chế độ v4.0 có cửa ngón cái):**
+  - `Hand and Forearm - Full.stl` (158.894 mặt): **PASS** (`chiều dài 286,0 mm`, **46 lỗ tổ ong**, **1.176 ô Quad** cho Fusion 360 Form).
+  - `Artec3D_Eva_Arm_arm.stl` (144.086 mặt, máy quét Artec Eva): **PASS** (`chiều dài 257,0 mm`, **36 lỗ tổ ong**, **1.008 ô Quad** cho Fusion 360 Form).
+- Đã cập nhật `README.md`, `USER_GUIDE.md` và đồng bộ lên GitHub.
+
+### 3. Hạn chế & Rủi ro đang mở
+- Phần thực nghiệm vật lý (quét 3–5 tay tình nguyện viên bằng điện thoại KIRI Engine, đo thước dây, và in 3D thử tại lab) cần người dùng trực tiếp thực hiện theo `docs/EXPERIMENTAL_PROTOCOL.md` để điền số liệu vào Chương 4 báo cáo Pre-thesis.
+- Mép cửa ngón cái sau khi xuất sang Fusion 360 Form vẫn cần được kiểm tra độ êm và bo tròn (`Fillet`) trước khi in 3D.
+
+### 4. Bước tiếp theo (Thực nghiệm vật lý & Nộp Pre-thesis)
+1. Thực hiện quét 3–5 mẫu tay bằng KIRI Engine và điền Bảng 1–2 trong `docs/EXPERIMENTAL_PROTOCOL.md`.
+2. In 3D thử nghiệm ít nhất 1 mẫu vật lý tại lab từ file STL sau Fusion 360 và chụp ảnh hoàn thiện báo cáo theo `docs/PRETHESIS_REPORT_OUTLINE.md`.
+
+---
+
 ## Mốc 13 — 27/11/2026: Tạo biểu tượng ứng dụng (`.ico`) & Shortcut ngoài màn hình chính Desktop
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

@@ -164,7 +164,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Thiết kế nẹp 3D & Fusion 360 Form (Desktop v3.2)")
+        self.setWindowTitle("SplintFit Studio — Thiết kế nẹp 3D & Fusion 360 Form (Desktop v4.0)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -227,7 +227,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v3.0 • Fusion Form")
+        b = QLabel("Desktop v4.0 • Fusion Form")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -508,6 +508,23 @@ class SplintFitStudioWindow(QMainWindow):
         self.safe_zone_pill.setProperty("class", "metricPill")
         l1.addWidget(self.safe_zone_pill)
 
+        # v4.0 Wrist-Hand + Thumb Opening toggle
+        self.chk_thumb_mode = QCheckBox("Chế độ v4.0: Nẹp cổ tay–bàn tay (có cửa mở ngón cái)")
+        self.chk_thumb_mode.toggled.connect(self._on_thumb_mode_toggled)
+        l1.addWidget(self.chk_thumb_mode)
+
+        self.thumb_side_wrap = QWidget()
+        self.thumb_side_wrap.setStyleSheet("background: transparent;")
+        ts_row = QHBoxLayout(self.thumb_side_wrap)
+        ts_row.setContentsMargins(0, 0, 0, 4)
+        ts_row.addWidget(QLabel("Phía cửa ngón cái:"))
+        self.cmb_thumb_side = QComboBox()
+        self.cmb_thumb_side.addItem("Cạnh phải (+90°)", "plus")
+        self.cmb_thumb_side.addItem("Cạnh trái (-90°)", "minus")
+        ts_row.addWidget(self.cmb_thumb_side, 1)
+        self.thumb_side_wrap.hide()
+        l1.addWidget(self.thumb_side_wrap)
+
         # Slider 1: Proximal
         h1 = QHBoxLayout()
         h1.addWidget(QLabel("1. Đầu phía khuỷu tay (Vòng xanh)"))
@@ -648,6 +665,9 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
+        self.sp_thumb_h = self._dspin(24.0, 65.0, 44.0, 2.0, " mm")
+        self.sp_thumb_deg = self._dspin(12.0, 48.0, 30.0, 2.0, "°")
+        self.sp_thumb_dist = self._dspin(14.0, 70.0, 28.0, 2.0, " mm")
 
         form.addRow("Khoảng hở thoáng da:", self.sp_clearance)
         form.addRow("Độ dày lớp lót mút:", self.sp_padding)
@@ -659,6 +679,9 @@ class SplintFitStudioWindow(QMainWindow):
         form.addRow("Độ mở lỗ trên ô:", self.sp_ratio)
         form.addRow("Độ sâu đường mở bàn tay:", self.sp_notch_depth)
         form.addRow("Hướng xoay góc mở (°):", self.sp_notch_angle)
+        form.addRow("Chiều cao cửa ngón cái:", self.sp_thumb_h)
+        form.addRow("Độ mở cửa ngón cái (°):", self.sp_thumb_deg)
+        form.addRow("Tâm cửa cách đầu bàn tay:", self.sp_thumb_dist)
 
         adv_v.addLayout(form)
         adv_frame.hide()
@@ -983,11 +1006,20 @@ class SplintFitStudioWindow(QMainWindow):
                     "success",
                 )
 
+    def _on_thumb_mode_toggled(self, checked: bool):
+        self.thumb_side_wrap.setVisible(checked)
+        if checked:
+            # Clean straight palmar edge works best with the radial thumb-arch cutout
+            self.sp_notch_depth.setValue(0.0)
+        self._reset_safe_sliders()
+
     def _reset_safe_sliders(self):
         sf = self.safe_frame
         if not sf:
             return
-        span = max(30, int(round(sf["safe_max_mm"] - sf["safe_min_mm"])))
+        use_palm = self.chk_thumb_mode.isChecked()
+        max_z = sf.get("palm_max_mm", sf["safe_max_mm"]) if use_palm else sf["safe_max_mm"]
+        span = max(30, int(round(max_z - sf["safe_min_mm"])))
         self._syncing_sliders = True
         self.sl_prox.setRange(0, max(0, span - 30))
         self.sl_prox.setValue(0)
@@ -995,7 +1027,8 @@ class SplintFitStudioWindow(QMainWindow):
         self.sl_dist.setValue(span)
         self.sl_ang.setValue(0)
         self._syncing_sliders = False
-        self.safe_zone_pill.setText(f"✓ Vùng an toàn tự động: dài tối đa {span} mm")
+        mode_txt = "vùng bàn tay (có cửa ngón cái)" if use_palm else "vùng cẳng tay–cổ tay"
+        self.safe_zone_pill.setText(f"✓ Tự động khóa {mode_txt}: dài tối đa {span} mm")
         self._sync_landmarks_from_sliders()
 
     def _sync_landmarks_from_sliders(self, changed: str | None = None):
@@ -1036,6 +1069,7 @@ class SplintFitStudioWindow(QMainWindow):
         self._render_scene()
 
     def current_parameters(self) -> Parameters:
+        use_thumb = bool(self.chk_thumb_mode.isChecked())
         return Parameters(
             axis="AUTO",
             proximal_point=self.landmarks["proximal"],
@@ -1051,9 +1085,14 @@ class SplintFitStudioWindow(QMainWindow):
             ventilation=bool(self.sp_vent.isChecked()),
             hole_pitch_mm=float(self.sp_pitch.value()),
             hole_ratio=float(self.sp_ratio.value()),
-            hand_notch_depth_mm=float(self.sp_notch_depth.value()),
+            hand_notch_depth_mm=0.0 if use_thumb else float(self.sp_notch_depth.value()),
             hand_notch_angle_deg=float(self.sp_notch_angle.value()),
-            max_sampled_deviation_mm=1.5,
+            thumb_opening=use_thumb,
+            thumb_side=str(self.cmb_thumb_side.currentData() or "plus"),
+            thumb_height_mm=float(self.sp_thumb_h.value()),
+            thumb_depth_deg=float(self.sp_thumb_deg.value()),
+            thumb_center_from_distal_mm=float(self.sp_thumb_dist.value()),
+            max_sampled_deviation_mm=8.0 if use_thumb else 1.5,
             auto_orient_open_normals=True,
         )
 

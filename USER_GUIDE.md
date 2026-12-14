@@ -23,8 +23,12 @@ Tài liệu này hướng dẫn chi tiết cách vận hành **SplintFit Studio 
 5. Nếu file có nhiều mảnh rác lơ lửng xung quanh, chọn **`Khối #1`** (khối lớn nhất) ở mục *Chọn phần cánh tay chính*.
 6. Chờ ~3–6 giây: phần mềm tự gắn 3 nhãn 3D (**`1. Elbow`**, **`2. Wrist`**, **`3. Splint Side`**), dựng luôn nẹp 2 mảnh và tự chuyển sang **Bước 2**.
 
-### Bước 2 — Chỉnh vùng đặt nẹp (Tự khóa vùng an toàn — Safe-Zone)
-Hệ thống đã tự dò 32 lát cắt dọc cánh tay để khóa chặt **Vùng an toàn** (tự né mép cắt hở ở đầu khuỷu và tự dừng trước khi tách ngón cái/4 ngón tay). Bạn chỉ cần dùng **3 thanh trượt trực tiếp trên 3D**:
+### Bước 2 — Chỉnh vùng đặt nẹp (Tự khóa vùng an toàn — Safe-Zone & Chế độ v4.0 cửa ngón cái)
+Hệ thống đã tự dò 32 lát cắt dọc cánh tay để khóa chặt **Vùng an toàn** (tự né mép cắt hở ở đầu khuỷu và tự dừng trước khi tách ngón cái/4 ngón tay). Bạn có thể chọn 1 trong 2 chế độ:
+- **Mặc định (Nẹp cẳng tay–cổ tay):** Dừng gọn ở cổ tay dưới gốc ngón cái.
+- **Tích chọn `Chế độ v4.0: Nẹp cổ tay–bàn tay (có cửa mở ngón cái)`:** Tự động mở rộng vùng nẹp lên tới **nếp lằn gan tay xa (dưới 4 ngón tay)**, tách loại vòng ngón cái rời và tự tạo **vòm cửa ngón cái hình oval** dọc theo khe bên (chọn `Cạnh phải +90°` hoặc `Cạnh trái -90°` theo bên ngón cái). Lưới xuất sang Fusion 360 Form vẫn giữ **100% thuần tứ giác (All-Quad)**.
+
+Dùng **3 thanh trượt trực tiếp trên 3D**:
 1. **`1. Đầu phía khuỷu tay (Vòng xanh)`:** Kéo sang phải để rút ngắn đầu khuỷu. Không bao giờ kéo lố ra mép hở.
 2. **`2. Đầu phía bàn tay (Vòng cam)`:** Kéo để chỉnh vị trí dừng gần cổ tay/dưới gốc ngón cái. Không bao giờ kéo lố lên ngón tay.
 3. **`3. Xoay hướng tách 2 mảnh (Chấm tím, 0°–180°)`:** Xoay chấm tím **`3. Splint Side`** về chính giữa mặt mu hoặc mặt lòng cẳng tay để **khe tách 2 mảnh nằm gọn ở 2 bên cạnh tay** (bờ trụ và bờ quay).
