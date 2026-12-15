@@ -9,10 +9,10 @@
 
 ---
 
-## Mốc 16 — 15/12/2026: Nâng cấp v4.2 — Bù co T-Spline PIA, QA Gate (`qa_report.json`), Khe ghép đều theo lát cắt `z`, Xuất STL in trực tiếp + Stress Test 7 kịch bản & FMEA
+## Mốc 16 — 15/12/2026: Nâng cấp v4.2 — Bù co T-Spline PIA, QA Gate (`qa_report.json`), Khe ghép đều theo lát cắt `z`, Xuất STL in trực tiếp & Stress Test 7 kịch bản
 
 ### 1. Bối cảnh & Quyết định kỹ thuật
-Tiếp thu đầy đủ nhận xét phản biện chuyên môn về độ sẵn sàng Pre-thesis (nhất là rủi ro co bề mặt khi chuyển T-Spline trong Fusion 360, khe ghép 2 mảnh không đều, chưa có QA Gate định lượng, chưa có bộ kiểm thử độ bền và thiếu hồ sơ rủi ro/bản quyền), nhóm đã triển khai trọn bộ **3 gói nâng cấp (`v4.2`)**:
+Tiếp thu nhận xét phản biện chuyên môn về độ sẵn sàng Pre-thesis (rủi ro co bề mặt khi chuyển T-Spline trong Fusion 360, khe ghép 2 mảnh không đều, chưa có QA Gate định lượng và bộ kiểm thử độ bền), nhóm đã triển khai **2 gói kỹ thuật (`v4.2`)**:
 
 1. **Gói A — Lõi hình học & QA Gate (`engine/cast_template.py`, `engine/geometry.py`, `desktop/main_window.py`):**
    - **Bù co smoothing T-Spline bằng thuật toán PIA (Progressive Iterative Approximation):** Chạy lặp tiến có giảm chấn (`0,85`, giới hạn dịch chuyển `2,5 mm`) trên lưới điều khiển All-Quad không lỗ để mặt giới hạn Catmull-Clark/T-Spline giữ đúng khoảng chừa mục tiêu; đo và báo cáo định lượng khoảng chừa **trước vs. sau PIA** (`min`, `p5`, `mean`, `max`).
@@ -21,8 +21,6 @@ Tiếp thu đầy đủ nhận xét phản biện chuyên môn về độ sẵn 
    - **Tự động nhận diện tối ưu khi nạp mesh & Xuất mặc định in được ngay:** Tự động bật v4.0 (có cửa xỏ ngón cái) khi phát hiện scan có đầy đủ bàn tay + ngón cái; mặc định xuất gọn **7 file** gồm **2 file STL có độ dày in 3D trực tiếp** (`-1_print.stl`, `-2_print.stl`), **2 file OBJ nền All-Quad không lỗ đã bù PIA** (`-1.obj`, `-2.obj`), `_scan.stl`, `qa_report.json`, `holes_spec.json`, kèm tùy chọn **chuẩn hóa hệ tọa độ trục `+Z` (gốc tại tâm mặt cắt gần khuỷu)**.
 2. **Gói B — Bộ kiểm thử độ bền tổng hợp (`tests/stress_benchmark.py` → `docs/STRESS_TEST_REPORT.md`):**
    - Sinh tự động 9 biến thể từ file tay thật `Artec3D_Eva_Arm_arm.stl` (Baseline, nhiễu Gauss `0,5 mm` & `1,0 mm`, đục lỗ giả `10 mm`, giảm mật độ `~20k` mặt, xoay trục `10°` & `20°`, phóng/thu chu vi `±15%`).
-3. **Gói C — Hồ sơ kỹ thuật & pháp lý Pre-thesis:**
-   - Thêm [LICENSE](LICENSE) (MIT kèm tuyên bố miễn trừ y khoa), bảng phân tích rủi ro 1 trang [docs/FMEA_RISK_ANALYSIS.md](docs/FMEA_RISK_ANALYSIS.md), quy tắc kiểm chứng bắt buộc [AGENTS.md](AGENTS.md) và cập nhật cảnh báo nghiên cứu/quyền riêng tư trong [README.md](README.md).
 
 ### 2. Trạng thái & Kết quả kiểm chứng (Test-Before-Release)
 - **Kiểm chứng bù co PIA trên `Artec3D_Eva_Arm_arm.stl` (chế độ cổ tay v3.2):**
