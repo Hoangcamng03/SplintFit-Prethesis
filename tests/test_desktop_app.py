@@ -55,30 +55,48 @@ class TestSplintFitDesktopApp(unittest.TestCase):
             self.assertGreater(win.build_result["report"]["ventilation_holes"], 0)
             self.assertGreater(win.build_result["report"]["quad_faces"], 200)
 
-            # Step 5: Export clean 5-file Fusion 360 Form bundle named by Case ID (e.g. A -> A-1.obj)
+            # Step 5: Export v4.2 default bundle (direct-print STL + PIA All-Quad OBJ + QA Gate + holes_spec)
             win._go_to_step(4)
             win.case_id_input.setText("A")
             win.chk_export_full.setChecked(False)
+            win.chk_canonical_z.setChecked(True)
             out_dir = win.run_export(override_dir=str(self.tmp_root))
             self.assertIsNotNone(out_dir)
             self.assertTrue(out_dir.exists())
 
             expected = {
+                "A-1_print.stl",
+                "A-2_print.stl",
                 "A-1.obj",
                 "A-2.obj",
-                "A-1_holes.obj",
-                "A-2_holes.obj",
                 "A_scan.stl",
+                "qa_report.json",
+                "holes_spec.json",
             }
             actual = {p.name for p in out_dir.iterdir() if p.is_file()}
             self.assertEqual(actual, expected)
 
             # Verify strictly All-Quad OBJ faces (4 vertices per face) for Fusion 360 T-Spline
-            for fname in ("A-1.obj", "A-2.obj", "A-1_holes.obj"):
+            for fname in ("A-1.obj", "A-2.obj"):
                 lines = (out_dir / fname).read_text(encoding="utf-8").splitlines()
                 faces = [ln.split()[1:] for ln in lines if ln.startswith("f ")]
                 self.assertGreater(len(faces), 100)
                 self.assertTrue(all(len(f) == 4 for f in faces), f"{fname} must be strictly all-quad!")
+
+            # Verify QA Gate report (PIA compensation, uniform seam gap, aspect ratio < 3.0, canonical Z)
+            import json
+            qa = json.loads((out_dir / "qa_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(qa["canonical_z_aligned"])
+            self.assertTrue(qa["pia_compensation"]["enabled"])
+            self.assertLess(qa["pia_compensation"]["residual_max_mm"], 0.6)
+            self.assertGreaterEqual(qa["pia_compensation"]["compensated_limit_min_mm"], 1.4)
+            self.assertLess(qa["quad_aspect_ratio"]["max"], 3.0)
+            sg = qa["seam_gap_measured"]
+            self.assertLessEqual(sg["max_mm"] - sg["min_mm"], 1.5)
+
+            holes_doc = json.loads((out_dir / "holes_spec.json").read_text(encoding="utf-8"))
+            self.assertTrue(holes_doc["canonical_z_aligned"])
+            self.assertGreater(len(holes_doc["holes"]), 10)
 
             # Optional full export regression check
             win.chk_export_full.setChecked(True)
@@ -86,6 +104,8 @@ class TestSplintFitDesktopApp(unittest.TestCase):
             self.assertIsNotNone(full_dir)
             self.assertTrue((full_dir / "shell_piece_1_prototype.stl").is_file())
             self.assertTrue((full_dir / "fusion_user_parameters.json").is_file())
+            self.assertTrue((full_dir / "qa_report.json").is_file())
+            self.assertTrue((full_dir / "holes_spec.json").is_file())
 
             # v4.0 Wrist-Hand + Thumb Opening mode test
             win.chk_thumb_mode.setChecked(True)
@@ -99,6 +119,8 @@ class TestSplintFitDesktopApp(unittest.TestCase):
             self.assertIsNotNone(v4_dir)
             self.assertTrue((v4_dir / "THUMB-1.obj").is_file())
             self.assertTrue((v4_dir / "THUMB-2.obj").is_file())
+            self.assertTrue((v4_dir / "THUMB-1_print.stl").is_file())
+            self.assertTrue((v4_dir / "qa_report.json").is_file())
             # Verify v4 Thumb-Opening OBJ is strictly All-Quad (4 vertices per face)
             lines = (v4_dir / "THUMB-1.obj").read_text(encoding="utf-8").splitlines()
             faces = [ln.split()[1:] for ln in lines if ln.startswith("f ")]

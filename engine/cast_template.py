@@ -231,6 +231,52 @@ class ScanFit:
         return raw, n / length
 
 
+def _pad_lin(grid):
+    """Linear boundary extrapolation for Catmull-Clark / T-Spline limit stencil."""
+    g = np.concatenate([2.0 * grid[:1] - grid[1:2], grid, 2.0 * grid[-1:] - grid[-2:-1]], axis=0)
+    return np.concatenate([2.0 * g[:, :1] - g[:, 1:2], g, 2.0 * g[:, -1:] - g[:, -2:-1]], axis=1)
+
+
+def _limit_points(grid):
+    """Evaluate bicubic B-spline / Catmull-Clark limit surface points for a regular (R, C, 3) cage."""
+    weights = np.array([[1.0, 4.0, 1.0], [4.0, 16.0, 4.0], [1.0, 4.0, 1.0]]) / 36.0
+    rows, cols, _ = grid.shape
+    gp = _pad_lin(grid)
+    out = np.zeros_like(grid)
+    for a in range(3):
+        for b in range(3):
+            out += weights[a, b] * gp[a : a + rows, b : b + cols]
+    return out
+
+
+def _pia_compensate_cage(target_grid, iters=12, max_shift_mm=2.5):
+    """Damped, displacement-clamped PIA so T-Spline limit surface matches target_grid without Gibbs ringing."""
+    p_grid = target_grid.copy()
+    for _ in range(iters):
+        step = target_grid - _limit_points(p_grid)
+        p_grid = p_grid + 0.85 * step
+        delta = p_grid - target_grid
+        dnorm = np.linalg.norm(delta, axis=-1, keepdims=True)
+        scale = np.minimum(1.0, max_shift_mm / np.maximum(dnorm, 1e-12))
+        p_grid = target_grid + delta * scale
+    residual = float(np.linalg.norm(target_grid - _limit_points(p_grid), axis=-1).max())
+    return p_grid, residual
+
+
+def _quad_aspect_stats(points, quads):
+    """Return max edge aspect ratio and count of quads with ratio >= 3.0."""
+    p = np.asarray(points, dtype=float)
+    q = np.asarray(quads, dtype=np.int64)
+    e0 = np.linalg.norm(p[q[:, 1]] - p[q[:, 0]], axis=1)
+    e1 = np.linalg.norm(p[q[:, 2]] - p[q[:, 1]], axis=1)
+    e2 = np.linalg.norm(p[q[:, 3]] - p[q[:, 2]], axis=1)
+    e3 = np.linalg.norm(p[q[:, 0]] - p[q[:, 3]], axis=1)
+    edges = np.column_stack((e0, e1, e2, e3))
+    emin = np.maximum(edges.min(axis=1), 1e-9)
+    ratios = edges.max(axis=1) / emin
+    return float(ratios.max()), int(np.sum(ratios >= 3.0)), float(np.mean(ratios))
+
+
 def _poly(points, quads):
     return pv.PolyData(points, np.column_stack((np.full(len(quads), 4), quads)).ravel())
 
@@ -355,8 +401,14 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         if gap >= r_ref * 0.5:
             raise DesignProblem('Khe mở quá rộng so với kích thước chi.', fit.roi)
         half = np.pi / 2 - np.arcsin(gap / r_ref)
+        # Per-slice local seam radii for uniform physical seam gap along the entire forearm/wrist
+        r_plus_z = fit.interp(np.column_stack((fit.zs, np.full_like(fit.zs, np.pi / 2.0))))
+        r_minus_z = fit.interp(np.column_stack((fit.zs, np.full_like(fit.zs, -np.pi / 2.0))))
     else:
+        gap = 0.0
         half = np.deg2rad(p.coverage_deg) / 2
+        r_plus_z = None
+        r_minus_z = None
 
     center = np.pi if opposite else 0.0
     low = center - half
@@ -367,15 +419,27 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
     rim_flare_mm = float(getattr(p, 'rim_flare_mm', 1.4))
     thumb_opening = bool(getattr(p, 'thumb_opening', False))
     thumb_side = str(getattr(p, 'thumb_side', 'plus'))
-    thumb_height_mm = float(getattr(p, 'thumb_height_mm', 42.0))
-    thumb_depth_rad = np.deg2rad(float(getattr(p, 'thumb_depth_deg', 28.0)))
-    thumb_center_z = fit.end - float(getattr(p, 'thumb_center_from_distal_mm', 28.0))
+    thumb_height_mm = float(getattr(p, 'thumb_height_mm', 38.0))
+    thumb_depth_rad = np.deg2rad(float(getattr(p, 'thumb_depth_deg', 22.0)))
+    thumb_center_z = fit.end - float(getattr(p, 'thumb_center_from_distal_mm', 24.0))
 
     def map_uv(uv):
-        # Smooth anatomical thumb-arch cutout along the radial seam (forms an oval thumb opening across 2 pieces)
+        # Smooth anatomical thumb-arch cutout + uniform per-slice physical seam gap
         z_base = fit.start + uv[:, 1] * length
-        low_arr = np.full(len(uv), low, dtype=float)
-        high_arr = np.full(len(uv), high, dtype=float)
+        if p.splint_mode == 'bivalve' and r_plus_z is not None:
+            rp = np.interp(z_base, fit.zs, r_plus_z)
+            rm = np.interp(z_base, fit.zs, r_minus_z)
+            ang_p = np.arcsin(np.clip(gap / np.maximum(rp, gap * 2.2), 0.0, 0.45))
+            ang_m = np.arcsin(np.clip(gap / np.maximum(rm, gap * 2.2), 0.0, 0.45))
+            if not opposite:
+                low_arr = -np.pi / 2.0 + ang_m
+                high_arr = np.pi / 2.0 - ang_p
+            else:
+                low_arr = np.pi / 2.0 + ang_p
+                high_arr = 1.5 * np.pi - ang_m
+        else:
+            low_arr = np.full(len(uv), low, dtype=float)
+            high_arr = np.full(len(uv), high, dtype=float)
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
             half_h = max(10.0, 0.5 * thumb_height_mm)
             arch = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / half_h) ** 2) ** 2
@@ -426,11 +490,53 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         raise DesignProblem('Vỏ mẫu có lỗi topology; cần thay thông số hoặc vùng scan.', fit.roi)
 
     # Separate regular, low-density All-Quad control cage for Fusion 360 Form (T-Spline)
-    nc = max(14, cols * 3)
-    nr = max(24, rows * 3)
+    # Choose (nc, nr) so quad cells are near-square (aspect ratio < 3.0) for smooth T-Spline conversion
+    arc_len = float(2.0 * half * fit.radius_median)
+    target_cell = max(6.0, min(9.5, p.hole_pitch_mm / 2.5))
+    nc = max(16, int(round(arc_len / (0.82 * target_cell))))
+    nr = max(28, int(round(length / (0.82 * target_cell))))
     simple_uv = np.array([[j / nc, i / nr] for i in range(nr + 1) for j in range(nc + 1)])
     simple_q = np.array([[i * (nc + 1) + j, i * (nc + 1) + j + 1, (i + 1) * (nc + 1) + j + 1, (i + 1) * (nc + 1) + j] for i in range(nr) for j in range(nc)])
-    _, simple_points, _, _ = map_uv(simple_uv)
+    _, simple_target_pts, _, _ = map_uv(simple_uv)
+    target_grid = simple_target_pts.reshape(nr + 1, nc + 1, 3)
+    # Apply PIA compensation so the Catmull-Clark / T-Spline limit surface matches target clearance
+    comp_grid, pia_residual_max = _pia_compensate_cage(target_grid, iters=15)
+    simple_points = comp_grid.reshape(-1, 3)
+
+    # Measure limit-surface clearance before vs. after PIA compensation
+    uncomp_limit_pts = _limit_points(target_grid).reshape(-1, 3)
+    comp_limit_pts = _limit_points(comp_grid).reshape(-1, 3)
+    d_uncomp = distances(uncomp_limit_pts, mesh)
+    d_comp = distances(comp_limit_pts, mesh)
+    qa_ar_max, qa_ar_over3, qa_ar_mean = _quad_aspect_stats(simple_points, simple_q)
+
+    # Build structured hole & strap-slot specification (center, normal, radius) for JSON/Fusion
+    holes_spec = []
+    for h_type, uv_list, r_scale in (
+        ('vent_hole', holes, 0.5 * p.hole_ratio * p.hole_pitch_mm),
+        ('strap_slot', slots, 0.5 * 0.30 * p.hole_pitch_mm),
+    ):
+        if uv_list:
+            _, h_pts, h_norms, _ = map_uv(np.asarray(uv_list, dtype=float))
+            for pt, nrm in zip(h_pts, h_norms):
+                holes_spec.append({
+                    'type': h_type,
+                    'piece': 2 if opposite else 1,
+                    'center_mm': [round(float(v), 3) for v in pt],
+                    'normal': [round(float(v), 5) for v in nrm],
+                    'radius_mm': round(float(r_scale), 2),
+                })
+
+    # Record non-thumb seam boundary points for exact inter-piece seam gap QA measurement
+    seam_samples = {}
+    if p.splint_mode == 'bivalve':
+        z_probe = np.linspace(0.08, 0.92, 24)
+        _, p_u0, _, _ = map_uv(np.column_stack((np.zeros_like(z_probe), z_probe)))
+        _, p_u1, _, _ = map_uv(np.column_stack((np.ones_like(z_probe), z_probe)))
+        seam_samples = {
+            'plus': p_u1 if not opposite else p_u0,
+            'minus': p_u0 if not opposite else p_u1,
+        }
 
     errors = distances(raw, mesh)
     if errors.max() > p.max_sampled_deviation_mm:
@@ -481,10 +587,26 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         'clinical_validation': 'NOT_VALIDATED',
         'fusion_conversion': 'NOT_TESTED_IN_FUSION',
         'hole_filling': False,
+        'pia_compensation': {
+            'enabled': True,
+            'iterations': 15,
+            'residual_max_mm': round(float(pia_residual_max), 4),
+            'uncompensated_limit_min_mm': round(float(d_uncomp.min()), 3),
+            'uncompensated_limit_p5_mm': round(float(np.percentile(d_uncomp, 5)), 3),
+            'uncompensated_limit_mean_mm': round(float(d_uncomp.mean()), 3),
+            'compensated_limit_min_mm': round(float(d_comp.min()), 3),
+            'compensated_limit_p5_mm': round(float(np.percentile(d_comp, 5)), 3),
+            'compensated_limit_mean_mm': round(float(d_comp.mean()), 3),
+            'compensated_limit_max_mm': round(float(d_comp.max()), 3),
+            'shrinkage_recovered_min_mm': round(float(d_comp.min() - d_uncomp.min()), 3),
+        },
+        'quad_aspect_ratio_max': round(float(qa_ar_max), 3),
+        'quad_aspect_ratio_mean': round(float(qa_ar_mean), 3),
+        'quad_aspect_ratio_over_3_count': int(qa_ar_over3),
         'messages': [
             f'Mảnh nẹp có {len(holes)} lỗ thoáng tổ ong so le, {len(slots)} khe luồn dây đai và loe mép {rim_flare_mm:.1f} mm chống cấn da.',
-            'Gói Fusion Form gồm bản nền trơn All-Quad (khuyên dùng để kéo nắn T-Spline) và bản đã đục lỗ.',
-            'Cần bo tròn mép (Fillet) và kiểm tra lại độ vừa với scan_reference_mm.stl trong Fusion 360 trước khi in 3D.',
+            f'Lưới điều khiển All-Quad đã bù co smoothing PIA (15 vòng, sai số dư {pia_residual_max:.3f} mm; khoảng chừa giới hạn sau smoothing ≥ {d_comp.min():.2f} mm).',
+            'Xuất sẵn STL vỏ kín có độ dày in 3D trực tiếp và lưới nền All-Quad không lỗ (đã bù PIA) cho Autodesk Fusion 360 Form.',
         ],
     }
     return {
@@ -494,6 +616,16 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         'normals': normals,
         'quad': (simple_points, simple_q),
         'perforated_quad': (points, q),
+        'holes_spec': holes_spec,
+        'seam_samples': seam_samples,
+        'frame_info': {
+            'origin': fit.origin.tolist(),
+            'z': fit.z.tolist(),
+            'x': fit.x.tolist(),
+            'y': fit.y.tolist(),
+            'start': float(fit.start),
+            'end': float(fit.end),
+        },
         'report': report,
         'status': 'ready',
         'export_ready': True,

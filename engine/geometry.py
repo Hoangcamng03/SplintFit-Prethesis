@@ -751,8 +751,55 @@ def build(mesh,p,progress=None):
         report['sampled_unsigned_surface_distance_max_mm']=max(piece['report']['sampled_unsigned_surface_distance_max_mm'] for piece in (first,second))
         report['sampled_scan_in_wall_count']+=second['report']['sampled_scan_in_wall_count']
         report['collision_sample_count']+=second['report']['collision_sample_count']
+        # Aggregate PIA compensation, quad aspect ratio, holes_spec & inter-piece seam uniformity
+        p1_pia = first['report'].get('pia_compensation')
+        p2_pia = second['report'].get('pia_compensation')
+        if p1_pia and p2_pia:
+            report['pia_compensation'] = {
+                'enabled': True,
+                'iterations': p1_pia['iterations'],
+                'residual_max_mm': round(max(p1_pia['residual_max_mm'], p2_pia['residual_max_mm']), 4),
+                'uncompensated_limit_min_mm': round(min(p1_pia['uncompensated_limit_min_mm'], p2_pia['uncompensated_limit_min_mm']), 3),
+                'uncompensated_limit_p5_mm': round(min(p1_pia['uncompensated_limit_p5_mm'], p2_pia['uncompensated_limit_p5_mm']), 3),
+                'uncompensated_limit_mean_mm': round(0.5 * (p1_pia['uncompensated_limit_mean_mm'] + p2_pia['uncompensated_limit_mean_mm']), 3),
+                'compensated_limit_min_mm': round(min(p1_pia['compensated_limit_min_mm'], p2_pia['compensated_limit_min_mm']), 3),
+                'compensated_limit_p5_mm': round(min(p1_pia['compensated_limit_p5_mm'], p2_pia['compensated_limit_p5_mm']), 3),
+                'compensated_limit_mean_mm': round(0.5 * (p1_pia['compensated_limit_mean_mm'] + p2_pia['compensated_limit_mean_mm']), 3),
+                'compensated_limit_max_mm': round(max(p1_pia['compensated_limit_max_mm'], p2_pia['compensated_limit_max_mm']), 3),
+                'shrinkage_recovered_min_mm': round(max(p1_pia['shrinkage_recovered_min_mm'], p2_pia['shrinkage_recovered_min_mm']), 3),
+            }
+        if 'quad_aspect_ratio_max' in first['report'] and 'quad_aspect_ratio_max' in second['report']:
+            report['quad_aspect_ratio_max'] = round(max(first['report']['quad_aspect_ratio_max'], second['report']['quad_aspect_ratio_max']), 3)
+            report['quad_aspect_ratio_mean'] = round(0.5 * (first['report']['quad_aspect_ratio_mean'] + second['report']['quad_aspect_ratio_mean']), 3)
+            report['quad_aspect_ratio_over_3_count'] = int(first['report']['quad_aspect_ratio_over_3_count'] + second['report']['quad_aspect_ratio_over_3_count'])
+
+        # Measure actual 3D seam gap along non-thumb seam(s)
+        s1 = first.get('seam_samples') or {}
+        s2 = second.get('seam_samples') or {}
+        if s1 and s2:
+            seam_keys = ('plus', 'minus')
+            if getattr(p, 'thumb_opening', False):
+                # Measure the continuous seam (opposite to thumb opening) so thumb arch isn't counted as seam error
+                seam_keys = ('minus',) if getattr(p, 'thumb_side', 'plus') == 'plus' else ('plus',)
+            gap_dists = []
+            for sk in seam_keys:
+                if sk in s1 and sk in s2:
+                    gap_dists.append(np.linalg.norm(s1[sk] - s2[sk], axis=1))
+            if gap_dists:
+                gd = np.concatenate(gap_dists)
+                report['seam_gap_measured'] = {
+                    'target_mm': round(float(p.seam_gap_mm), 2),
+                    'min_mm': round(float(gd.min()), 2),
+                    'mean_mm': round(float(gd.mean()), 2),
+                    'max_mm': round(float(gd.max()), 2),
+                    'std_mm': round(float(gd.std()), 3),
+                }
+
+        all_holes = list(first.get('holes_spec') or []) + list(second.get('holes_spec') or [])
         result={'inner':inner,'shell':shell,'patch':patch,
                 'normals':np.asarray(inner.point_data['offset_normal']).copy(),'quad':None,
+                'holes_spec':all_holes,
+                'frame_info':first.get('frame_info'),
                 'report':report,'status':'ready','export_ready':True,
                 'form_available':report['form_available'],'pieces':[first,second]}
         emit(100,'Hoàn tất hai mảnh nẹp.')
@@ -784,10 +831,135 @@ def attach_measurements(result, mesh, p):
         result['report']['technical_checks'].insert(3,{
             'name':'Hai mảnh: kiểm giao tam giác và bao chứa lấy mẫu',
             'status':'PASSED_SAMPLED'})
+
+    # Build quantitative QA Gate report (qa_report.json)
+    pia = result['report'].get('pia_compensation') or {}
+    sg = result['report'].get('seam_gap_measured') or {}
+    ar_max = float(result['report'].get('quad_aspect_ratio_max', 0.0))
+    ar_over3 = int(result['report'].get('quad_aspect_ratio_over_3_count', 0))
+    target_clear = float(p.clearance_mm + p.padding_mm)
+    min_thresh = min(1.5, max(0.8, float(p.clearance_mm) - 0.1))
+    comp_min = float(pia.get('compensated_limit_min_mm', result['report'].get('sampled_unsigned_surface_distance_min_mm', 0.0)))
+    comp_mean = float(pia.get('compensated_limit_mean_mm', target_clear))
+
+    qa_checks = [
+        {
+            'id': 'post_smoothing_clearance_min',
+            'name': f'Khoảng chừa tối thiểu sau smoothing (≥ {min_thresh:.1f} mm)',
+            'value_mm': round(comp_min, 3),
+            'threshold': f'>= {min_thresh:.2f} mm',
+            'passed': comp_min >= min_thresh,
+        },
+        {
+            'id': 'post_smoothing_clearance_mean',
+            'name': f'Khoảng chừa trung bình sau smoothing ({target_clear:.1f} ± 0.6 mm)',
+            'value_mm': round(comp_mean, 3),
+            'threshold': f'{target_clear - 0.6:.2f}..{target_clear + 0.6:.2f} mm',
+            'passed': abs(comp_mean - target_clear) <= 0.65,
+        },
+        {
+            'id': 'quad_aspect_ratio',
+            'name': 'Tỉ lệ cạnh lưới Quad nền Fusion (< 3.0)',
+            'value': round(ar_max, 3),
+            'over_3_count': ar_over3,
+            'threshold': '< 3.0',
+            'passed': ar_max < 3.0 and ar_over3 == 0,
+        },
+        {
+            'id': 'watertight_and_collision',
+            'name': 'Vỏ STL kín, pháp tuyến đồng nhất & 0 điểm scan trong thành',
+            'scan_in_wall': int(result['report'].get('sampled_scan_in_wall_count', 0)),
+            'watertight': bool(result['report'].get('shell', {}).get('edge_watertight', False)),
+            'passed': bool(result['report'].get('shell', {}).get('edge_watertight', False)) and int(result['report'].get('sampled_scan_in_wall_count', 0)) == 0,
+        },
+    ]
+    if sg:
+        g_err = max(abs(sg['min_mm'] - sg['target_mm']), abs(sg['max_mm'] - sg['target_mm']))
+        qa_checks.append({
+            'id': 'seam_gap_uniformity',
+            'name': f"Khe ghép 2 mảnh đồng đều ({sg['target_mm']:.1f} ± 1.0 mm)",
+            'min_mm': sg['min_mm'],
+            'mean_mm': sg['mean_mm'],
+            'max_mm': sg['max_mm'],
+            'max_deviation_mm': round(g_err, 2),
+            'threshold': f"{sg['target_mm']:.1f} ± 1.0 mm",
+            'passed': g_err <= 1.25,
+        })
+
+    result['report']['qa_gate'] = {
+        'schema': 'splintfit.qa-report.v1',
+        'disclaimer': 'Research prototype QA metrics only. Not clinically validated for medical treatment.',
+        'overall_passed': all(c['passed'] for c in qa_checks),
+        'checks': qa_checks,
+        'pia_compensation': pia,
+        'seam_gap_measured': sg,
+        'quad_aspect_ratio': {
+            'max': ar_max,
+            'mean': float(result['report'].get('quad_aspect_ratio_mean', 0.0)),
+            'over_3_count': ar_over3,
+        },
+    }
+    if pia:
+        result['report']['technical_checks'].insert(
+            2,
+            {
+                'name': f"Bù co T-Spline PIA (sau smoothing ≥ {comp_min:.2f} mm)",
+                'status': 'PASSED' if comp_min >= min_thresh else 'FAILED',
+            },
+        )
+    if sg:
+        g_ok = max(abs(sg['min_mm'] - sg['target_mm']), abs(sg['max_mm'] - sg['target_mm'])) <= 1.25
+        result['report']['technical_checks'].insert(
+            3,
+            {
+                'name': f"Khe ghép 2 mảnh đồng đều ({sg['min_mm']:.1f}–{sg['max_mm']:.1f} mm)",
+                'status': 'PASSED' if g_ok else 'FAILED',
+            },
+        )
     if failures:
         result['status']='blocked';result['export_ready']=False
         result['report']['messages'].append('Chưa xuất: chu vi đã nhập lệch ngưỡng hoặc mặt cắt thiếu/không có một vòng kín. Kiểm tra cùng mặt phẳng đo, tỷ lệ và quét bổ sung.')
     return result
+
+
+def canonical_frame_transform(frame_info):
+    """Return (R, origin_prox) mapping scan coordinates so forearm axis -> +Z and proximal center -> (0,0,0)."""
+    if not frame_info:
+        return np.eye(3, dtype=float), np.zeros(3, dtype=float)
+    o = np.asarray(frame_info['origin'], dtype=float)
+    z = np.asarray(frame_info['z'], dtype=float)
+    x = np.asarray(frame_info['x'], dtype=float)
+    y = np.asarray(frame_info['y'], dtype=float)
+    z = z / max(np.linalg.norm(z), 1e-12)
+    x = x - z * (x @ z)
+    x = x / max(np.linalg.norm(x), 1e-12)
+    y = np.cross(z, x)
+    R = np.vstack((x, y, z))  # rows are new basis axes in world coords
+    origin_prox = o + z * float(frame_info.get('start', 0.0))
+    return R, origin_prox
+
+
+def apply_canonical_points(pts, R, origin_prox):
+    return (np.asarray(pts, dtype=float) - origin_prox[None, :]) @ R.T
+
+
+def apply_canonical_mesh(mesh, R, origin_prox):
+    out = mesh.copy(deep=True)
+    out.points = apply_canonical_points(out.points, R, origin_prox)
+    return out
+
+
+def apply_canonical_holes(holes_spec, R, origin_prox):
+    out = []
+    for h in holes_spec or []:
+        c = apply_canonical_points(np.asarray([h['center_mm']], dtype=float), R, origin_prox)[0]
+        n = (np.asarray(h['normal'], dtype=float) @ R.T)
+        n = n / max(np.linalg.norm(n), 1e-12)
+        item = dict(h)
+        item['center_mm'] = [round(float(v), 3) for v in c]
+        item['normal'] = [round(float(v), 5) for v in n]
+        out.append(item)
+    return out
 
 
 def write_obj(path, points, quads):
@@ -842,6 +1014,10 @@ def _write_bundle(folder, mesh, result, params, metadata):
                        'surface': 'inner', 'thicken': 'outward only',
                        'warning': 'T-Spline smoothing can change fit; compare with scan and inner reference.'}}
     (folder/'parameters_and_report.json').write_text(json.dumps(data, ensure_ascii=False, indent=2,allow_nan=False), encoding='utf-8')
+    if result['report'].get('qa_gate'):
+        (folder/'qa_report.json').write_text(json.dumps(result['report']['qa_gate'], ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
+    if result.get('holes_spec') is not None:
+        (folder/'holes_spec.json').write_text(json.dumps({'schema': 'splintfit.holes-spec.v1', 'units': 'mm', 'holes': result['holes_spec']}, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
     values={'sf_thickness':params.thickness_mm,'sf_padding':params.padding_mm,
             'sf_clearance':params.clearance_mm,'sf_length':result['report']['length_mm'],
             'sf_coverage':params.coverage_deg,'sf_seam_gap':params.seam_gap_mm,

@@ -9,6 +9,42 @@
 
 ---
 
+## Mốc 16 — 15/12/2026: Nâng cấp v4.2 — Bù co T-Spline PIA, QA Gate (`qa_report.json`), Khe ghép đều theo lát cắt `z`, Xuất STL in trực tiếp + Stress Test 7 kịch bản & FMEA
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Tiếp thu đầy đủ nhận xét phản biện chuyên môn về độ sẵn sàng Pre-thesis (nhất là rủi ro co bề mặt khi chuyển T-Spline trong Fusion 360, khe ghép 2 mảnh không đều, chưa có QA Gate định lượng, chưa có bộ kiểm thử độ bền và thiếu hồ sơ rủi ro/bản quyền), nhóm đã triển khai trọn bộ **3 gói nâng cấp (`v4.2`)**:
+
+1. **Gói A — Lõi hình học & QA Gate (`engine/cast_template.py`, `engine/geometry.py`, `desktop/main_window.py`):**
+   - **Bù co smoothing T-Spline bằng thuật toán PIA (Progressive Iterative Approximation):** Chạy lặp tiến có giảm chấn (`0,85`, giới hạn dịch chuyển `2,5 mm`) trên lưới điều khiển All-Quad không lỗ để mặt giới hạn Catmull-Clark/T-Spline giữ đúng khoảng chừa mục tiêu; đo và báo cáo định lượng khoảng chừa **trước vs. sau PIA** (`min`, `p5`, `mean`, `max`).
+   - **Chuẩn hóa khe ghép 2 mảnh đồng đều theo từng lát cắt `z`:** Thay góc mở cố định bằng `arcsin(gap / r_seam(z))` tại từng lát cắt, đưa độ dao động khe từ `5,7–13,7 mm` xuống **`3,70–4,62 mm` (`std = 0,224 mm`)** trên mẫu tay thật.
+   - **QA Gate tự động & Danh sách lỗ (`qa_report.json`, `holes_spec.json`):** Tự kiểm tra 5 chỉ số cứng (khoảng chừa sau smoothing, độ đồng đều khe 2 mảnh, tỉ lệ cạnh Quad `< 3.0`, vỏ STL kín & 0 điểm scan trong thành) và hiển thị trực tiếp ở Bước 4 kèm hộp **`Khuyến cáo chỉnh độ rộng / ôm khít của nẹp`**.
+   - **Tự động nhận diện tối ưu khi nạp mesh & Xuất mặc định in được ngay:** Tự động bật v4.0 (có cửa xỏ ngón cái) khi phát hiện scan có đầy đủ bàn tay + ngón cái; mặc định xuất gọn **7 file** gồm **2 file STL có độ dày in 3D trực tiếp** (`-1_print.stl`, `-2_print.stl`), **2 file OBJ nền All-Quad không lỗ đã bù PIA** (`-1.obj`, `-2.obj`), `_scan.stl`, `qa_report.json`, `holes_spec.json`, kèm tùy chọn **chuẩn hóa hệ tọa độ trục `+Z` (gốc tại tâm mặt cắt gần khuỷu)**.
+2. **Gói B — Bộ kiểm thử độ bền tổng hợp (`tests/stress_benchmark.py` → `docs/STRESS_TEST_REPORT.md`):**
+   - Sinh tự động 9 biến thể từ file tay thật `Artec3D_Eva_Arm_arm.stl` (Baseline, nhiễu Gauss `0,5 mm` & `1,0 mm`, đục lỗ giả `10 mm`, giảm mật độ `~20k` mặt, xoay trục `10°` & `20°`, phóng/thu chu vi `±15%`).
+3. **Gói C — Hồ sơ kỹ thuật & pháp lý Pre-thesis:**
+   - Thêm [LICENSE](LICENSE) (MIT kèm tuyên bố miễn trừ y khoa), bảng phân tích rủi ro 1 trang [docs/FMEA_RISK_ANALYSIS.md](docs/FMEA_RISK_ANALYSIS.md), quy tắc kiểm chứng bắt buộc [AGENTS.md](AGENTS.md) và cập nhật cảnh báo nghiên cứu/quyền riêng tư trong [README.md](README.md).
+
+### 2. Trạng thái & Kết quả kiểm chứng (Test-Before-Release)
+- **Kiểm chứng bù co PIA trên `Artec3D_Eva_Arm_arm.stl` (chế độ cổ tay v3.2):**
+  - Khoảng chừa tối thiểu mặt giới hạn **trước PIA**: **`0,616 mm`** → **sau PIA**: **`1,635 mm`** (cứu được **`+1,020 mm`** co smoothing; `p5 = 1,948 mm`, `mean = 2,109 mm`).
+  - Khe ghép 2 mảnh thực đo: **`3,70–4,62 mm`** (`mean = 4,21 mm`, `std = 0,224 mm`, mục tiêu `4,0 mm`).
+- **Kiểm thử độ bền tổng hợp (`docs/STRESS_TEST_REPORT.md`):**
+  - Đạt tuyệt đối và bất biến 100% với **xoay trục `10°` & `20°`** (sai số `0,000 mm`), **giảm mật độ `~20k` mặt** (`4,21s`), và **phóng/thu chu vi `±15%`**.
+  - **Đục lỗ giả `10 mm` trong ROI:** Từ chối an toàn trong **`0,63s`** đúng nguyên tắc *No Hole Filling*.
+  - **Nhiễu Gauss mạnh (`0,5–1,0 mm`):** Hệ thống phát hiện và chặn xuất khi nhiễu làm hỏng lát cắt ngón tay/gây chạm thành — ghi nhận trung thực làm bằng chứng cho Chương 4 (khuyến nghị lọc làm mượt nhẹ hoặc quét lại bằng KIRI khi bề mặt nhiễu cao).
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** Đạt **OK (9,62s)** — xác nhận đủ 7 file xuất, 100% All-Quad, `AR < 3.0`, `canonical_z_aligned = True`.
+- **Chạy demo thực tế & kiểm tra ảnh chụp trực quan:** Đã chụp và rà soát toàn bộ giao diện `Desktop v4.2 • Print STL + Form` trên `Artec3D_Eva_Arm_arm.stl` và `Hand and Forearm - Full.stl`.
+
+### 3. Nghi vấn / Rủi ro đang mở
+- Cần đo thực nghiệm độ lệch sau `Convert → T-Splines` trên **Autodesk Fusion 360 thật** để đối chứng với ước tính PIA (đã có `qa_report.json` làm chuẩn đối chiếu).
+- Cần hoàn tất quét KIRI Engine + đo thước dây và in 3D thử nghiệm tối thiểu 1 mẫu vật lý tại phòng lab theo [docs/EXPERIMENTAL_PROTOCOL.md](docs/EXPERIMENTAL_PROTOCOL.md).
+
+### 4. Bước tiếp theo cần làm ngay
+1. Mở thử cặp file `<MãCa>-1_print.stl` / `<MãCa>-2_print.stl` trong slicer (Bambu Studio / Cura / PrusaSlicer) để in thử 1 đoạn 5 cm rồi in trọn bộ nẹp.
+2. Mở `<MãCa>-1.obj` (đã bù PIA) và `<MãCa>_scan.stl` trong Fusion 360, đo khoảng cách sau `Convert → T-Splines` để điền bảng sai số Chương 4.
+
+---
+
 ## Mốc 15 — 14/12/2026: Tự động định vị 3D ngón cái & Làm mượt chuyển tiếp lòng bàn tay (Fix lệch lỗ ngón cái trên v4.0)
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

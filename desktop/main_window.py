@@ -9,6 +9,7 @@ Features:
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -65,7 +66,11 @@ from desktop.theme import STUDIO_QSS  # noqa: E402
 from geometry import (  # noqa: E402
     DesignProblem,
     Parameters,
+    apply_canonical_holes,
+    apply_canonical_mesh,
+    apply_canonical_points,
     build as engine_build,
+    canonical_frame_transform,
     demo_mesh,
     display_mesh,
     export_bundle,
@@ -164,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Thiết kế nẹp 3D & Fusion 360 Form (Desktop v4.0)")
+        self.setWindowTitle("SplintFit Studio — Thiết kế nẹp 3D & Fusion 360 Form (Desktop v4.2)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -227,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.0 • Fusion Form")
+        b = QLabel("Desktop v4.2 • Print STL + Form")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -818,18 +823,23 @@ class SplintFitStudioWindow(QMainWindow):
         l_dir.addLayout(q_row)
         lay.addWidget(c_dir)
 
-        c_files, l_files = _make_card("5 file mesh mặc định cho Fusion 360 Form")
+        c_files, l_files = _make_card("Gói xuất chuẩn (In 3D trực tiếp + Fusion 360 Form + QA)")
         info = QLabel(
             "Đặt tên tự động theo Mã ca (ví dụ Mã ca = A):\n"
-            "• A-1.obj & A-2.obj — Nền All-Quad trơn (kéo Edit Form mượt nhất)\n"
-            "• A-1_holes.obj & A-2_holes.obj — Bản All-Quad đã có lỗ tổ ong\n"
-            "• A_scan.stl — Cánh tay gốc cùng hệ tọa độ mm để đối chiếu khe hở"
+            "• A-1_print.stl & A-2_print.stl — Vỏ kín có độ dày, đục lỗ & loe mép (in 3D ngay)\n"
+            "• A-1.obj & A-2.obj — Lưới nền All-Quad không lỗ đã bù co PIA (cho Fusion Form)\n"
+            "• A_scan.stl — Cánh tay gốc cùng hệ tọa độ mm để soi khe hở\n"
+            "• qa_report.json & holes_spec.json — Báo cáo QA sau smoothing & danh sách lỗ"
         )
         info.setProperty("class", "muted")
         info.setWordWrap(True)
         l_files.addWidget(info)
 
-        self.chk_export_full = QCheckBox("Kèm thêm STL in 3D, báo cáo JSON & trang xem 3D (tùy chọn)")
+        self.chk_canonical_z = QCheckBox("Chuẩn hóa hệ tọa độ trục +Z (gốc 0,0,0 tại tâm đầu gần khuỷu)")
+        self.chk_canonical_z.setChecked(True)
+        l_files.addWidget(self.chk_canonical_z)
+
+        self.chk_export_full = QCheckBox("Kèm thêm gói nghiên cứu đầy đủ (CSV đối chiếu, tham số Fusion, viewer 3D)")
         l_files.addWidget(self.chk_export_full)
 
         self.export_result_lbl = QLabel("")
@@ -1256,19 +1266,51 @@ class SplintFitStudioWindow(QMainWindow):
                     "side": self.hand_side_combo.currentText(),
                     "source_name": self.source_name,
                     "exported_at": datetime.now().isoformat(timespec="seconds"),
-                    "app": "SplintFit Studio Desktop v3.0",
+                    "app": "SplintFit Studio Desktop v4.2",
                 }
                 exported = export_bundle(target_dir, self.active_mesh, self.build_result, self.last_params, metadata)
             else:
                 target_dir.mkdir(parents=True, exist_ok=False)
                 pieces = self.build_result.get("pieces") or [self.build_result]
+                use_z = self.chk_canonical_z.isChecked()
+                R, origin_prox = canonical_frame_transform(self.build_result.get("frame_info")) if use_z else (np.eye(3), np.zeros(3))
                 for idx, piece in enumerate(pieces):
                     suffix = "" if len(pieces) == 1 else f"-{idx + 1}"
+                    if piece.get("shell") is not None:
+                        sh_mesh = apply_canonical_mesh(piece["shell"], R, origin_prox) if use_z else piece["shell"]
+                        sh_mesh.save(target_dir / f"{case_id}{suffix}_print.stl")
                     if piece.get("quad") is not None:
-                        write_obj(target_dir / f"{case_id}{suffix}.obj", *piece["quad"])
-                    if piece.get("perforated_quad") is not None:
-                        write_obj(target_dir / f"{case_id}{suffix}_holes.obj", *piece["perforated_quad"])
-                self.active_mesh.save(target_dir / f"{case_id}_scan.stl")
+                        q_pts, q_faces = piece["quad"]
+                        if use_z:
+                            q_pts = apply_canonical_points(q_pts, R, origin_prox)
+                        write_obj(target_dir / f"{case_id}{suffix}.obj", q_pts, q_faces)
+                scan_out = apply_canonical_mesh(self.active_mesh, R, origin_prox) if use_z else self.active_mesh
+                scan_out.save(target_dir / f"{case_id}_scan.stl")
+
+                qa_payload = dict(self.build_result["report"].get("qa_gate") or {})
+                qa_payload["case_id"] = case_id
+                qa_payload["canonical_z_aligned"] = bool(use_z)
+                qa_payload["exported_at"] = datetime.now().isoformat(timespec="seconds")
+                (target_dir / "qa_report.json").write_text(
+                    json.dumps(qa_payload, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
+                )
+                holes_list = self.build_result.get("holes_spec") or []
+                if use_z:
+                    holes_list = apply_canonical_holes(holes_list, R, origin_prox)
+                (target_dir / "holes_spec.json").write_text(
+                    json.dumps(
+                        {
+                            "schema": "splintfit.holes-spec.v1",
+                            "units": "mm",
+                            "canonical_z_aligned": bool(use_z),
+                            "holes": holes_list,
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                        allow_nan=False,
+                    ),
+                    encoding="utf-8",
+                )
                 exported = target_dir
 
             self.last_export_dir = exported
