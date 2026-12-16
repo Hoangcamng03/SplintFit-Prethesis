@@ -285,10 +285,11 @@ def suggested_points(mesh):
                         thumb_side = 'minus'
                     t_z0 = min(thumb_zs)
                     t_z1 = max(thumb_zs)
-                    # Center the thumb arch cleanly at the thumb exit; keep height snug (34-42 mm) so the palm stays well-wrapped
-                    arch_center_z = t_z0 + 6.0
-                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 14.0, 56.0)), 1)
-                    thumb_height_mm = round(float(np.clip((t_z1 - t_z0) * 0.75 + 14.0, 34.0, 42.0)), 1)
+                    # Center the thumb arch PROXIMAL to t_z0 (where the thumb emerges from the palm)
+                    # so the arch removes the thumb-base bulge AND closes cleanly into a palmar bar above the web space!
+                    arch_center_z = t_z0 - 10.0
+                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 18.0, 68.0)), 1)
+                    thumb_height_mm = round(float(np.clip(36.0, 32.0, 42.0)), 1)
                     thumb_detected = True
     except Exception:
         palm_max = safe_hi

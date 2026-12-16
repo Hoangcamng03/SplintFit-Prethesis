@@ -670,9 +670,9 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
-        self.sp_thumb_h = self._dspin(24.0, 72.0, 38.0, 2.0, " mm")
-        self.sp_thumb_deg = self._dspin(10.0, 56.0, 22.0, 2.0, "°")
-        self.sp_thumb_dist = self._dspin(12.0, 75.0, 24.0, 2.0, " mm")
+        self.sp_thumb_h = self._dspin(24.0, 72.0, 36.0, 2.0, " mm")
+        self.sp_thumb_deg = self._dspin(10.0, 56.0, 28.0, 2.0, "°")
+        self.sp_thumb_dist = self._dspin(12.0, 75.0, 36.0, 2.0, " mm")
 
         form.addRow("Khoảng hở thoáng da:", self.sp_clearance)
         form.addRow("Độ dày lớp lót mút:", self.sp_padding)
