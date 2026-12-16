@@ -108,8 +108,8 @@ PRIMARY_BTN_LABELS = {
     0: "Tiếp tục chọn vùng →",
     1: "Tiếp tục thiết kế →",
     2: "Tạo mô hình nẹp 3D",
-    3: "Sang bước xuất Fusion 360 →",
-    4: "Xuất lưới cho Fusion 360 Form",
+    3: "Sang bước xuất file →",
+    4: "Xuất file in 3D && Fusion 360",
 }
 
 
@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Thiết kế nẹp 3D & Fusion 360 Form (Desktop v4.2)")
+        self.setWindowTitle("SplintFit Studio — Thiết kế nẹp 3D cá thể hóa (Desktop v4.3)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.2 • Print STL + Form")
+        b = QLabel("Desktop v4.3 • In 3D + Form")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -514,19 +514,37 @@ class SplintFitStudioWindow(QMainWindow):
         l1.addWidget(self.safe_zone_pill)
 
         # v4.0 Wrist-Hand + Thumb Opening toggle
-        self.chk_thumb_mode = QCheckBox("Chế độ v4.0: Nẹp cổ tay–bàn tay (có cửa mở ngón cái)")
+        self.chk_thumb_mode = QCheckBox("Bọc qua lòng bàn tay (tự mở lỗ xỏ ngón cái)")
         self.chk_thumb_mode.toggled.connect(self._on_thumb_mode_toggled)
         l1.addWidget(self.chk_thumb_mode)
 
         self.thumb_side_wrap = QWidget()
         self.thumb_side_wrap.setStyleSheet("background: transparent;")
-        ts_row = QHBoxLayout(self.thumb_side_wrap)
-        ts_row.setContentsMargins(0, 0, 0, 4)
-        ts_row.addWidget(QLabel("Phía cửa ngón cái:"))
+        ts_col = QVBoxLayout(self.thumb_side_wrap)
+        ts_col.setContentsMargins(0, 0, 0, 4)
+        ts_col.setSpacing(6)
+
+        # Keep cmb_thumb_side synced for tests/advanced users, plus intuitive 1-click flip button
         self.cmb_thumb_side = QComboBox()
         self.cmb_thumb_side.addItem("Cạnh phải (+90°)", "plus")
         self.cmb_thumb_side.addItem("Cạnh trái (-90°)", "minus")
-        ts_row.addWidget(self.cmb_thumb_side, 1)
+        self.cmb_thumb_side.hide()
+
+        ts_row1 = QHBoxLayout()
+        ts_row1.addWidget(QLabel("Cỡ lỗ xỏ ngón cái:"))
+        for label, h_val, deg_val in [("Nhỏ", 32.0, 22.0), ("Vừa", 36.0, 28.0), ("Rộng", 44.0, 34.0)]:
+            b_sz = QPushButton(label)
+            b_sz.setStyleSheet("padding: 3px 10px; font-size: 11.5px;")
+            b_sz.clicked.connect(lambda _c=False, hv=h_val, dv=deg_val: self._quick_thumb_size(hv, dv))
+            ts_row1.addWidget(b_sz)
+        ts_row1.addStretch()
+        ts_col.addLayout(ts_row1)
+
+        btn_flip_thumb = QPushButton("⇄ Đổi bên lỗ ngón cái (bấm nếu bị ngược phía)")
+        btn_flip_thumb.setStyleSheet("padding: 4px 10px; font-size: 11.5px;")
+        btn_flip_thumb.clicked.connect(self._flip_thumb_side)
+        ts_col.addWidget(btn_flip_thumb)
+
         self.thumb_side_wrap.hide()
         l1.addWidget(self.thumb_side_wrap)
 
@@ -757,23 +775,28 @@ class SplintFitStudioWindow(QMainWindow):
         grid.addWidget(b4, 1, 1)
         lay.addLayout(grid)
 
-        c_chk, self.checks_layout = _make_card("Kiểm tra an toàn hình học")
-        lay.addWidget(c_chk)
+        c_fit, l_fit = _make_card("Chỉnh nhanh độ ôm khít (1 lần bấm)")
+        quick_row = QHBoxLayout()
+        quick_row.setSpacing(6)
+        for q_label, q_key in [("Siết ôm (1,3 mm)", "snug"), ("Tiêu chuẩn (2,0 mm)", "standard"), ("Nới rộng (3,5 mm)", "swollen")]:
+            qb = QPushButton(q_label)
+            qb.setStyleSheet("padding: 5px 6px; font-size: 11.5px; font-weight: 600;")
+            qb.clicked.connect(lambda _c=False, k=q_key: self._quick_adjust_fit(k))
+            quick_row.addWidget(qb, 1)
+        l_fit.addLayout(quick_row)
 
-        c_fit, l_fit = _make_card("Khuyến cáo chỉnh độ rộng / ôm khít của nẹp")
         fit_guide = QLabel(
-            "• <b>Muốn nẹp ôm khít (hẹp) hơn:</b> Quay lại <b>Bước 3 → 1. Tình trạng tay</b> chọn "
-            "<b>Ôm sát (Không lót mút)</b> (1,3 mm), hoặc mở <i>Tinh chỉnh nâng cao</i> giảm <b>Khoảng hở da</b> / <b>Khe hở ghép 2 mảnh</b>.<br>"
-            "• <b>Muốn nẹp rộng / thoáng hơn (tay sưng, có lót mút):</b> Vào <b>Bước 3 → 1. Tình trạng tay</b> chọn "
-            "<b>Đang sưng (Thoáng + lót dày)</b> (3,5 mm), hoặc tăng <b>Khoảng hở da</b> / <b>Độ dày lớp lót</b>.<br>"
-            "• <b>Muốn chỉnh lỗ xỏ ngón cái rộng/hẹp hoặc dịch lên/xuống:</b> Vào <b>Bước 2</b> để chỉnh hướng tách 2 mảnh (hoặc tắt/bật cửa ngón cái), "
-            "hoặc vào <b>Bước 3 → Tinh chỉnh nâng cao</b> chỉnh <b>Cao cửa ngón cái</b>, <b>Độ mở (°)</b> và <b>Cách đầu bàn tay</b>."
+            "• <b>Chỉnh cỡ / vị trí lỗ ngón cái:</b> Quay lại <b>Bước 2</b> bấm <i>Nhỏ / Vừa / Rộng</i> hoặc <i>Đổi bên lỗ ngón cái</i>.<br>"
+            "• <b>Chỉnh sâu thông số mm:</b> Vào <b>Bước 3 → Tinh chỉnh nâng cao</b>."
         )
         fit_guide.setProperty("class", "muted")
         fit_guide.setTextFormat(Qt.TextFormat.RichText)
         fit_guide.setWordWrap(True)
         l_fit.addWidget(fit_guide)
         lay.addWidget(c_fit)
+
+        c_chk, self.checks_layout = _make_card("Kiểm tra an toàn hình học")
+        lay.addWidget(c_chk)
 
         c_msg, l_msg = _make_card("Ghi chú cho Autodesk Fusion 360 Form")
         self.lbl_notes = QLabel("Chưa tạo mô hình nẹp.")
@@ -802,7 +825,8 @@ class SplintFitStudioWindow(QMainWindow):
         saved_dir = str(self.settings.value("output_dir", str(Path.home() / "Desktop")))
         row_dir = QHBoxLayout()
         self.export_dir_input = QLineEdit(saved_dir)
-        btn_browse = QPushButton("📁 Chọn thư mục…")
+        self.export_dir_input.setMinimumWidth(120)
+        btn_browse = QPushButton("📁 Chọn…")
         btn_browse.setProperty("class", "secondaryBtn")
         btn_browse.clicked.connect(self._browse_export_dir)
         row_dir.addWidget(self.export_dir_input, 1)
@@ -823,15 +847,14 @@ class SplintFitStudioWindow(QMainWindow):
         l_dir.addLayout(q_row)
         lay.addWidget(c_dir)
 
-        c_files, l_files = _make_card("Gói xuất chuẩn (In 3D trực tiếp + Fusion 360 Form + QA)")
+        c_files, l_files = _make_card("2 cách dùng sau khi xuất (đặt tên theo Mã ca)")
         info = QLabel(
-            "Đặt tên tự động theo Mã ca (ví dụ Mã ca = A):\n"
-            "• A-1_print.stl & A-2_print.stl — Vỏ kín có độ dày, đục lỗ & loe mép (in 3D ngay)\n"
-            "• A-1.obj & A-2.obj — Lưới nền All-Quad không lỗ đã bù co PIA (cho Fusion Form)\n"
-            "• A_scan.stl — Cánh tay gốc cùng hệ tọa độ mm để soi khe hở\n"
-            "• qa_report.json & holes_spec.json — Báo cáo QA sau smoothing & danh sách lỗ"
+            "• <b>Cách 1 — In 3D ngay (không cần Fusion 360):</b> Nạp <b>A-1_print.stl</b> & <b>A-2_print.stl</b> vào phần mềm in 3D.<br>"
+            "• <b>Cách 2 — Chỉnh dáng thêm trong Fusion 360:</b> Nạp <b>A-1.obj</b> & <b>A-2.obj</b> (nền All-Quad đã bù co) + <b>A_scan.stl</b>.<br>"
+            "• <b>Báo cáo đi kèm:</b> <b>qa_report.json</b> (kiểm định khoảng hở) & <b>holes_spec.json</b> (tọa độ lỗ)."
         )
         info.setProperty("class", "muted")
+        info.setTextFormat(Qt.TextFormat.RichText)
         info.setWordWrap(True)
         l_files.addWidget(info)
 
@@ -1068,6 +1091,29 @@ class SplintFitStudioWindow(QMainWindow):
             # Clean straight palmar edge works best with the radial thumb-arch cutout
             self.sp_notch_depth.setValue(0.0)
         self._reset_safe_sliders()
+
+    def _quick_thumb_size(self, height_mm: float, depth_deg: float):
+        self.sp_thumb_h.setValue(height_mm)
+        self.sp_thumb_deg.setValue(depth_deg)
+        if self.active_mesh is not None and self.chk_thumb_mode.isChecked():
+            self.run_build(stay_on_step=True)
+
+    def _flip_thumb_side(self):
+        new_idx = 1 if self.cmb_thumb_side.currentIndex() == 0 else 0
+        self.cmb_thumb_side.setCurrentIndex(new_idx)
+        if self.active_mesh is not None and self.chk_thumb_mode.isChecked():
+            self.run_build(stay_on_step=True)
+
+    def _quick_adjust_fit(self, fit_key: str):
+        self._apply_preset("fit", fit_key)
+        grp = self.preset_groups.get("fit")
+        if grp:
+            for btn in grp.buttons():
+                if btn.property("preset_val") == fit_key:
+                    btn.setChecked(True)
+                    break
+        if self.active_mesh is not None:
+            self.run_build(stay_on_step=True)
 
     def _reset_safe_sliders(self):
         sf = self.safe_frame

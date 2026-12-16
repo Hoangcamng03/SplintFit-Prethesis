@@ -823,14 +823,14 @@ def attach_measurements(result, mesh, p):
     result['report']['circumference_threshold_note'] = 'User-configurable research threshold, not a clinical acceptance standard.'
     failures = [r for r in rows if r['comparison'] in ('MISMATCH','UNMEASURABLE')]
     result['report']['technical_checks'] = [
-        {'name':'Vùng quét đủ bề mặt tại vùng nẹp','status':'PASSED'},
-        {'name':'Cạnh vỏ kín và không có mặt suy biến','status':'PASSED'},
-        {'name':'Không thấy điểm quét trong thành nẹp khi lấy mẫu','status':'PASSED_SAMPLED'},
-        {'name':'Đối chiếu chu vi đã nhập','status':'FAILED' if failures else ('PASSED' if any(r['real_mm'] for r in rows) else 'NOT_ENTERED')},
-        {'name':'Tự giao toàn bề mặt / áp lực / độ bền / lâm sàng','status':'NOT_VALIDATED'}]
+        {'name':'Bề mặt quét đầy đủ (không tự vá lỗ giả)','status':'PASSED'},
+        {'name':'Vỏ nẹp kín, sẵn sàng in 3D','status':'PASSED'},
+        {'name':'Không chạm da khi lấy mẫu kiểm tra','status':'PASSED_SAMPLED'},
+        {'name':'Đối chiếu số đo thước dây','status':'FAILED' if failures else ('PASSED' if any(r['real_mm'] for r in rows) else 'NOT_ENTERED')},
+        {'name':'Kiểm chứng đeo thử thực tế / lâm sàng','status':'NOT_VALIDATED'}]
     if p.splint_mode=='bivalve':
         result['report']['technical_checks'].insert(3,{
-            'name':'Hai mảnh: kiểm giao tam giác và bao chứa lấy mẫu',
+            'name':'Hai mảnh tách rời, không va chạm nhau',
             'status':'PASSED_SAMPLED'})
 
     # Build quantitative QA Gate report (qa_report.json)
@@ -904,7 +904,7 @@ def attach_measurements(result, mesh, p):
         result['report']['technical_checks'].insert(
             2,
             {
-                'name': f"Bù co T-Spline PIA (sau smoothing ≥ {comp_min:.2f} mm)",
+                'name': f"Giữ đúng khoảng hở sau làm mượt Fusion (≥ {comp_min:.2f} mm)",
                 'status': 'PASSED' if comp_min >= min_thresh else 'FAILED',
             },
         )

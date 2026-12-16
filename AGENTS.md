@@ -7,9 +7,9 @@ Mọi thay đổi về lõi hình học (`engine/`) hoặc giao diện (`desktop
 
 1. **Kiểm thử hồi quy tự động (Unit & Regression Tests):**
    - Chạy `python -m unittest discover -s tests -v` và xác nhận `OK` (cả chế độ v3.2 cẳng tay–cổ tay, chế độ v4.0 cổ tay–bàn tay có cửa ngón cái, và kiểm tra 100% mặt 4 đỉnh All-Quad cho các file `.obj` xuất ra).
-2. **Chạy thử thực tế như Demo App & Kiểm tra trực quan (Live Demo Verification):**
+2. **Chạy thử thực tế như Demo App & Kiểm tra trực quan 2 mặt (Live Demo 2-Side Verification):**
    - Khởi chạy `SplintFitStudioWindow` trên dữ liệu tay thật (ví dụ `D:\SplintFit3D\Data\Demo\Artec3D_Eva_Arm_arm.stl` và/hoặc `Hand and Forearm - Full.stl`) để kiểm tra luồng nạp file tự động nhận diện tối ưu.
-   - Chụp ảnh giao diện 3D và kiểm tra trực quan bằng mắt: xác nhận cửa xỏ ngón cái nằm đúng vị trí giải phẫu, 2 mảnh ôm khít đều (~4 mm), không có gờ gập bất thường, không có điểm quét nằm trong thành nẹp và hiển thị tiếng Việt rõ ràng.
+   - Bắt buộc chụp ảnh giao diện 3D ở **ít nhất 2 mặt đối diện (mặt mu + mặt lòng xoay 180°)** cùng Bước 4 (QA Gate) và Bước 5 (xuất file), sau đó kiểm tra trực quan bằng mắt: xác nhận cửa xỏ ngón cái đúng vị trí, vành quanh lỗ ngón cái đặc chắc, không hở lòng bàn tay, khe ghép đều, không gờ gập, không điểm quét trong thành và tiếng Việt dễ hiểu.
 3. **Chỉ cập nhật & phát hành khi mọi thứ ổn:**
    - Nếu có bất kỳ lỗi nào ở Bước 1 hoặc Bước 2 → sửa triệt để và chạy lại từ Bước 1.
    - Chỉ khi mọi kiểm chứng đều đạt mới cập nhật `LABNOTE.md` (khi có mốc đáng chú ý), commit và đẩy lên nhánh `studio-v2` trên GitHub.

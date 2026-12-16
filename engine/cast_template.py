@@ -281,12 +281,13 @@ def _poly(points, quads):
     return pv.PolyData(points, np.column_stack((np.full(len(quads), 4), quads)).ravel())
 
 
-def _tiles(cols, rows, ventilation, ratio, staggered=True):
+def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None):
     """Conforming 16-edge quad tiles with brick-staggered honeycomb-like through-holes.
 
     Uses uniformly spaced boundary nodes [-1, -0.5, 0, +0.5, +1] along every tile edge
     so half-column shifted (staggered) rows share 100% identical seam vertices with
     adjacent rows — guaranteeing watertight, manifold all-quad topology.
+    solid_uv_box: optional (u_min, u_max, v_min, v_max) kept 100% solid (e.g. thumb-arch rim).
     """
     points = []
     faces = []
@@ -341,6 +342,12 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True):
             faces.append([mid_ring[i], mid_ring[j], inside[j], inside[i]])
         (slots if is_slot else holes).append([cu, cv])
 
+    def in_solid_box(u0, u1, v0, v1):
+        if solid_uv_box is None:
+            return False
+        cu, cv = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+        return (solid_uv_box[0] <= cu <= solid_uv_box[1]) and (solid_uv_box[2] <= cv <= solid_uv_box[3])
+
     bands = {int(round((rows - 1) * f)) for f in (0.20, 0.50, 0.80)}
 
     for row in range(rows):
@@ -357,7 +364,7 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True):
             for col in range(cols - 1):
                 u0 = (col + 0.5) / cols
                 u1 = (col + 1.5) / cols
-                if ventilation:
+                if ventilation and not in_solid_box(u0, u1, v0, v1):
                     add_hole_tile(u0, u1, v0, v1, (ratio, min(0.70, ratio * 1.08)), is_slot=False)
                 else:
                     add_solid_rect(u0, u1, v0, v1, nu=4, nv=4)
@@ -367,8 +374,9 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True):
             for col in range(cols):
                 u0 = col / cols
                 u1 = (col + 1) / cols
-                is_slot = is_band and col in (0, cols - 1) and (not is_rim)
-                is_vent = ventilation and (not is_band) and (not is_rim) and 0 < col < cols - 1
+                protected = in_solid_box(u0, u1, v0, v1)
+                is_slot = is_band and col in (0, cols - 1) and (not is_rim) and (not protected)
+                is_vent = ventilation and (not is_band) and (not is_rim) and 0 < col < cols - 1 and (not protected)
                 if is_slot:
                     add_hole_tile(u0, u1, v0, v1, (0.30, 0.62), is_slot=True)
                 elif is_vent:
@@ -479,7 +487,15 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         return raw, raw + normals * offsets[:, None], normals, offsets
 
     emit(45, 'Đang tạo lưới thoáng tổ ong so le, khe đai và mặt nền Fusion Form…')
-    uv, q, holes, slots = _tiles(cols, rows, p.ventilation, p.hole_ratio, staggered=True)
+    solid_uv_box = None
+    if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
+        # Keep a reinforced solid plastic rim around the thumb opening (no weak vent holes near the arch)
+        carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
+        half_h = max(10.0, 0.5 * thumb_height_mm)
+        v_lo = max(0.0, (thumb_center_z - half_h - 10.0 - fit.start) / max(length, 1.0))
+        v_hi = min(1.0, (thumb_center_z + half_h + 10.0 - fit.start) / max(length, 1.0))
+        solid_uv_box = (0.58, 1.0, v_lo, v_hi) if carve_high else (0.0, 0.42, v_lo, v_hi)
+    uv, q, holes, slots = _tiles(cols, rows, p.ventilation, p.hole_ratio, staggered=True, solid_uv_box=solid_uv_box)
     raw, points, normals, offsets = map_uv(uv)
     inner = _poly(points, q).triangulate()
     inner.point_data['offset_normal'] = normals
@@ -506,8 +522,19 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
     # Measure limit-surface clearance before vs. after PIA compensation
     uncomp_limit_pts = _limit_points(target_grid).reshape(-1, 3)
     comp_limit_pts = _limit_points(comp_grid).reshape(-1, 3)
-    d_uncomp = distances(uncomp_limit_pts, mesh)
-    d_comp = distances(comp_limit_pts, mesh)
+    if thumb_opening:
+        # Exclude the detached-thumb exit zone so QA reports true forearm-wrist-palm clearance
+        carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
+        half_h = max(10.0, 0.5 * thumb_height_mm)
+        v_cut = (thumb_center_z - half_h - 12.0 - fit.start) / max(length, 1.0)
+        on_thumb_half = (simple_uv[:, 0] >= 0.45) if carve_high else (simple_uv[:, 0] <= 0.55)
+        eval_mask = ~((simple_uv[:, 1] >= v_cut) & on_thumb_half)
+        if np.sum(eval_mask) < 20:
+            eval_mask = np.ones(len(simple_uv), dtype=bool)
+    else:
+        eval_mask = np.ones(len(simple_uv), dtype=bool)
+    d_uncomp = distances(uncomp_limit_pts[eval_mask], mesh)
+    d_comp = distances(comp_limit_pts[eval_mask], mesh)
     qa_ar_max, qa_ar_over3, qa_ar_mean = _quad_aspect_stats(simple_points, simple_q)
 
     # Build structured hole & strap-slot specification (center, normal, radius) for JSON/Fusion

@@ -107,11 +107,14 @@ class TestSplintFitDesktopApp(unittest.TestCase):
             self.assertTrue((full_dir / "qa_report.json").is_file())
             self.assertTrue((full_dir / "holes_spec.json").is_file())
 
-            # v4.0 Wrist-Hand + Thumb Opening mode test
+            # v4.0 Wrist-Hand + Thumb Opening mode + 1-click fit/thumb controls test
             win.chk_thumb_mode.setChecked(True)
             win.cmb_thumb_side.setCurrentIndex(0)
-            ok_v4 = win.run_build(stay_on_step=True)
-            self.assertTrue(ok_v4)
+            win._quick_thumb_size(36.0, 28.0)
+            self.assertTrue(win.build_result["export_ready"])
+            win._quick_adjust_fit("snug")
+            self.assertTrue(win.build_result["export_ready"])
+            self.assertAlmostEqual(win.sp_clearance.value(), 1.3, places=2)
             self.assertEqual(len(win.build_result["pieces"]), 2)
             win.chk_export_full.setChecked(False)
             win.case_id_input.setText("THUMB")
