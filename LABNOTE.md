@@ -9,6 +9,35 @@
 
 ---
 
+## Mốc 18 — 18/12/2026: Hoàn thiện toàn bộ hạng mục P0 Pre-thesis (`Desktop v4.4`) — Sửa Quad AR bằng Arc-Length, QA Gate 2 tầng (STL vs OBJ), Cảnh báo sai đơn vị & Đồng bộ tài liệu
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Tiếp thu đầy đủ rà soát 20 nhược điểm (ưu tiên toàn bộ nhóm 🔴 **P0**) dưới góc độ thiết bị y tế và đảm bảo chất lượng phần mềm:
+1. **Xử lý tận gốc lỗi `Quad AR = 78,8` & `PIA min = 0,22 mm` ở chế độ v4.0 (`engine/cast_template.py`):**
+   - Chẩn đoán nguyên nhân: Lấy mẫu đều theo góc `θ` trên vùng lòng bàn tay dẹt/phình gò cái tạo ra các ô cạnh `0,42 mm` xen kẽ `18,28 mm`.
+   - **Giải pháp:** Áp dụng **tái tham số hóa theo độ dài cung (Arc-length reparameterization)** cho từng hàng của lưới điều khiển All-Quad trước khi chạy bù co PIA (vẫn giữ nguyên ngưỡng kiểm định `< 3.0`, tuyệt đối không hạ ngưỡng giả).
+2. **Hệ thống QA Gate 2 tầng nhất quán (`engine/geometry.py`, `desktop/main_window.py`, `tests/stress_benchmark.py`):**
+   - Tách rành mạch **lỗi chặn xuất (`blocking`)** (thiếu bề mặt, vỏ không kín, điểm scan trong thành, giao 2 mảnh, sai đơn vị `m/cm`, lệch chu vi thước dây → khóa `export_ready = False`) và **cảnh báo tư vấn (`WARNING`)** tách riêng cho **STL** (`stl_qa_passed`) vs **OBJ Fusion** (`obj_qa_passed`).
+   - Chuẩn hóa phân loại kết quả trong `qa_report.json` và `stress_benchmark.py` thành **`PASS` / `PASS_WITH_WARNINGS` / `BLOCKED` / `REJECTED`** (chấm dứt tình trạng ghi `PASS` khi chỉ số OBJ vượt ngưỡng).
+3. **Cảnh báo đơn vị, ngôn ngữ nghiên cứu & chỉnh thủ công (`desktop/main_window.py`, `docs/USER_GUIDE.md`):**
+   - Thêm kiểm tra kích thước bất thường (`< 80 mm` hoặc `> 950 mm`) ngay ở Bước 1 để phát hiện sai đơn vị `m/cm`.
+   - Thêm ô **`Dịch lỗ ngón cái (từ đầu bàn tay, mm)`** ngay ở Bước 2 để chỉnh thủ công vị trí cửa ngón cái.
+   - Đổi toàn bộ nhãn cài sẵn Bước 3 sang ngôn ngữ **thông số hình học nghiên cứu** kèm đơn vị & tooltip giải thích đủ 10 thông số; giải thích rõ sự khác biệt giữa **STL (đã có độ dày & lỗ)** và **OBJ (chỉ mặt trong không lỗ, không độ dày)** ở Bước 5 và xóa triệt để thanh cuộn ngang Bước 5.
+   - Đồng bộ toàn bộ [docs/USER_GUIDE.md](docs/USER_GUIDE.md) theo đúng giao diện và gói xuất 7 file `v4.4`.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 10.352s — OK`** (gồm luồng 5 bước, 100% All-Quad, T07 phát hiện sai đơn vị `0.001x`, T16 QA chặn xuất khi lệch chu vi, T17 tính lặp lại 0,000 mm sai lệch).
+- **Stress Benchmark 9 kịch bản (`docs/STRESS_TEST_REPORT.md`):**
+  - `Baseline (Artec Eva v4.0)`: `Max Quad AR` giảm **22 lần** từ `78,848` → **`3,596`** (`p95 = 1,97`), `PIA min` tăng từ `0,223 mm` → **`1,033 mm`**, phân loại trung thực **`PASS_WITH_WARNINGS`** (`STL: PASS / OBJ: WARN`).
+  - Xoay trục `10° / 20°` bất biến 100% (`1,033 mm | 3,596 AR`); đục lỗ giả `10 mm` bị từ chối an toàn sau **`0,24s`** (*No Hole Filling*).
+- **Kiểm chứng ảnh chụp trực quan 2 mặt (`docs/images/`):** Xác nhận nhãn `Desktop v4.4 • Research Prototype`, huy hiệu `Đạt` / `Cảnh báo` tách bạch ở Bước 4 và Bước 5 không còn tràn ngang.
+
+### 3. Hạn chế còn tồn đọng cho giai đoạn tiếp theo (P1/P2)
+- Chưa đo trực tiếp sai lệch sau `Convert → T-Splines` trên Autodesk Fusion 360 thật và chưa có mẫu in 3D vật lý + dữ liệu quét KIRI đa dạng (thuộc công việc thực nghiệm vật lý tại phòng lab trước khi nộp báo cáo).
+- Trên chế độ v4.0 (có cửa ngón cái), còn `7` ô Quad sát góc chuyển gò cái có `AR` từ `3,0–4,3` và 1 điểm cục bộ `0,91–1,03 mm` (đã cảnh báo rõ trên QA Gate để người dùng kiểm tra khi đưa sang Fusion).
+
+---
+
 ## Mốc 17 — 16–18/12/2026: Hoàn thiện v4.3 — Sửa tâm vòm ngón cái (`t_z0 - 10 mm`), Vành đặc gia cường & Tối ưu giao diện cho người không chuyên
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

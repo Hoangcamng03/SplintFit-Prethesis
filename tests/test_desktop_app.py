@@ -132,6 +132,44 @@ class TestSplintFitDesktopApp(unittest.TestCase):
         finally:
             win.close()
 
+    def test_qa_blocking_wrong_unit_and_repeatability(self):
+        """Regression tests for T07 (wrong unit), T16 (QA export block), and T17 (repeatability)."""
+        from cast_template import hand_demo_mesh
+        from geometry import Parameters, build, clean_surface, suggested_points
+
+        # T07: Wrong unit (meters instead of mm) must be flagged as LIKELY_WRONG_UNIT_SMALL
+        tiny = clean_surface(hand_demo_mesh(), scale=0.001)
+        sugg_tiny = suggested_points(tiny)
+        self.assertEqual(sugg_tiny["scale_status"], "LIKELY_WRONG_UNIT_SMALL")
+
+        # T16: Blocking QA failure (circumference mismatch) must set export_ready=False & block run_export()
+        win = SplintFitStudioWindow(offscreen=True)
+        try:
+            win.load_demo("hand_forearm")
+            p_bad = win.current_parameters()
+            p_bad.circumference_mid_mm = 999.0  # deliberate huge mismatch
+            res_bad = build(win.active_mesh, p_bad)
+            self.assertFalse(res_bad["export_ready"])
+            self.assertEqual(res_bad["report"]["qa_gate"]["qa_status"], "BLOCKED")
+            win.build_result = res_bad
+            win.last_params = p_bad
+            blocked_out = win.run_export(override_dir=str(self.tmp_root / "blocked_out"))
+            self.assertIsNone(blocked_out)
+
+            # T17: Repeatability — two runs with identical parameters yield identical geometry metrics
+            p_ok = win.current_parameters()
+            r1 = build(win.active_mesh, p_ok)["report"]
+            r2 = build(win.active_mesh, p_ok)["report"]
+            self.assertEqual(r1["length_mm"], r2["length_mm"])
+            self.assertEqual(r1["ventilation_holes"], r2["ventilation_holes"])
+            self.assertEqual(r1["quad_faces"], r2["quad_faces"])
+            self.assertEqual(
+                r1["pia_compensation"]["compensated_limit_min_mm"],
+                r2["pia_compensation"]["compensated_limit_min_mm"],
+            )
+        finally:
+            win.close()
+
 
 if __name__ == "__main__":
     unittest.main()

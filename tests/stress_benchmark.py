@@ -117,14 +117,19 @@ def run_case(name: str, mesh: pv.PolyData, expect_reject: bool = False, fixed_sf
         res = build(mesh, params)
         dt = time.perf_counter() - t0
         rep = res["report"]
+        qa = rep.get("qa_gate") or {}
         pia = rep.get("pia_compensation") or {}
         sg = rep.get("seam_gap_measured") or {}
-        status = "FAIL (Should have rejected hole!)" if expect_reject else ("PASS" if res["export_ready"] else "BLOCKED")
+        qa_status = qa.get("qa_status", "BLOCKED" if not res["export_ready"] else "PASS")
+        status = "FAIL (Should have rejected hole!)" if expect_reject else qa_status
+        stl_ok = "PASS" if qa.get("stl_qa_passed") else "FAIL"
+        obj_ok = "PASS" if qa.get("obj_qa_passed") else "WARN"
         return {
             "name": name,
             "tris": mesh.n_cells,
             "mode": "v4.0 Thumb" if use_thumb else "v3.2 Wrist",
             "status": status,
+            "stl_obj": f"{stl_ok} / {obj_ok}",
             "time_s": round(dt, 2),
             "uncomp_min": pia.get("uncompensated_limit_min_mm", "-"),
             "comp_min": pia.get("compensated_limit_min_mm", "-"),
@@ -140,6 +145,7 @@ def run_case(name: str, mesh: pv.PolyData, expect_reject: bool = False, fixed_sf
             "tris": mesh.n_cells,
             "mode": "-",
             "status": status,
+            "stl_obj": "-",
             "time_s": round(dt, 2),
             "uncomp_min": "-",
             "comp_min": "-",
@@ -180,12 +186,12 @@ def main():
         "- **Mục đích:** Đánh giá độ bền của pipeline SplintFit Studio v4.2 trước nhiễu quét, mật độ thấp, góc nghiêng trục, biến thiên kích thước chi và xác minh cơ chế từ chối lỗ quét (*No Hole Filling*).",
         "- **Lưu ý khoa học:** Bảng này kiểm chứng độ ổn định phần mềm trên biến thể tổng hợp, **không thay thế** thử nghiệm trên nhiều cánh tay thật và kiểm chứng lâm sàng.",
         "",
-        "| Kịch bản | Số mặt | Chế độ | Kết quả | Thời gian (s) | Hở min trước PIA (mm) | Hở min sau PIA (mm) | Khe 2 mảnh (mm) | Max Quad AR | Ghi chú |",
-        "| :--- | ---: | :--- | :--- | ---: | ---: | ---: | :---: | ---: | :--- |",
+        "| Kịch bản | Số mặt | Chế độ | QA Tổng | STL / OBJ | Thời gian (s) | Hở min trước PIA (mm) | Hở min sau PIA (mm) | Khe 2 mảnh (mm) | Max Quad AR | Ghi chú |",
+        "| :--- | ---: | :--- | :--- | :---: | ---: | ---: | ---: | :---: | ---: | :--- |",
     ]
     for r in rows:
         lines.append(
-            f"| {r['name']} | {r['tris']:,} | {r['mode']} | **{r['status']}** | {r['time_s']} | {r['uncomp_min']} | {r['comp_min']} | {r['seam_range']} | {r['ar_max']} | {r['note']} |"
+            f"| {r['name']} | {r['tris']:,} | {r['mode']} | **{r['status']}** | {r['stl_obj']} | {r['time_s']} | {r['uncomp_min']} | {r['comp_min']} | {r['seam_range']} | {r['ar_max']} | {r['note']} |"
         )
     OUT_REPORT.parent.mkdir(parents=True, exist_ok=True)
     OUT_REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -312,11 +312,24 @@ def suggested_points(mesh):
     dist_pt = (origin + z * safe_hi).tolist()
     side_pt = (origin + z * z_mid + x * (radius_est + 6.0)).tolist()
 
+    # Scale/unit plausibility check (detects meter/cm unit mistakes before design)
+    if span < 80.0 or radius_est < 12.0:
+        scale_status = 'LIKELY_WRONG_UNIT_SMALL'
+        scale_warning = f'Kích thước quét quá nhỏ (dài {span:.1f} mm, bán kính ~{radius_est:.1f} mm) — nghi sai đơn vị (m/cm thay vì mm).'
+    elif span > 950.0 or radius_est > 85.0:
+        scale_status = 'LIKELY_WRONG_UNIT_LARGE'
+        scale_warning = f'Kích thước quét lớn bất thường (dài {span:.1f} mm, bán kính ~{radius_est:.1f} mm) — kiểm tra lại đơn vị.'
+    else:
+        scale_status = 'OK'
+        scale_warning = ''
+
     return {
         'proximal': prox_pt,
         'distal': dist_pt,
         'side': side_pt,
         'span_mm': span,
+        'scale_status': scale_status,
+        'scale_warning': scale_warning,
         'safe_frame': {
             'origin': [round(float(v), 3) for v in origin],
             'axis_z': [round(float(v), 6) for v in z],
@@ -330,6 +343,8 @@ def suggested_points(mesh):
             'safe_span_mm': round(float(safe_hi - safe_lo), 1),
             'palm_span_mm': round(float(palm_max - safe_lo), 1),
             'radius_est_mm': round(float(radius_est), 2),
+            'scale_status': scale_status,
+            'scale_warning': scale_warning,
             'thumb_detected': bool(thumb_detected),
             'thumb_seam_angle_deg': float(thumb_seam_angle_deg),
             'thumb_side': str(thumb_side),
@@ -833,64 +848,122 @@ def attach_measurements(result, mesh, p):
             'name':'Hai mảnh tách rời, không va chạm nhau',
             'status':'PASSED_SAMPLED'})
 
-    # Build quantitative QA Gate report (qa_report.json)
+    # Build 2-tier quantitative QA Gate (Blocking vs Advisory; STL vs Fusion OBJ)
     pia = result['report'].get('pia_compensation') or {}
     sg = result['report'].get('seam_gap_measured') or {}
     ar_max = float(result['report'].get('quad_aspect_ratio_max', 0.0))
     ar_over3 = int(result['report'].get('quad_aspect_ratio_over_3_count', 0))
     target_clear = float(p.clearance_mm + p.padding_mm)
     min_thresh = min(1.5, max(0.8, float(p.clearance_mm) - 0.1))
-    comp_min = float(pia.get('compensated_limit_min_mm', result['report'].get('sampled_unsigned_surface_distance_min_mm', 0.0)))
+    stl_min_clear = float(result['report'].get('sampled_unsigned_surface_distance_min_mm', 0.0))
+    comp_min = float(pia.get('compensated_limit_min_mm', stl_min_clear))
     comp_mean = float(pia.get('compensated_limit_mean_mm', target_clear))
+    watertight_ok = bool(result['report'].get('shell', {}).get('edge_watertight', False))
+    scan_in_wall = int(result['report'].get('sampled_scan_in_wall_count', 0))
+    interpiece_ok = not bool(result['report'].get('interpiece_check', {}).get('failed', False))
+
+    # Check physical scale plausibility on the scan
+    mesh_span = float(np.ptp((np.asarray(mesh.points, dtype=float) - origin) @ z))
+    scale_ok = 80.0 <= mesh_span <= 950.0
 
     qa_checks = [
         {
+            'id': 'watertight_and_collision',
+            'tier': 'blocking',
+            'applies_to': ['STL', 'OBJ'],
+            'name': 'Vỏ STL kín, không đâm da & không giao 2 mảnh',
+            'scan_in_wall': scan_in_wall,
+            'watertight': watertight_ok,
+            'passed': watertight_ok and scan_in_wall == 0 and interpiece_ok,
+        },
+        {
+            'id': 'scale_unit_plausible',
+            'tier': 'blocking',
+            'applies_to': ['STL', 'OBJ'],
+            'name': 'Kiểm tra tỷ lệ đơn vị mm (80–950 mm)',
+            'span_mm': round(mesh_span, 1),
+            'threshold': '80..950 mm',
+            'passed': scale_ok,
+        },
+        {
+            'id': 'stl_inner_clearance_min',
+            'tier': 'advisory_stl',
+            'applies_to': ['STL'],
+            'name': f'Khoảng chừa tối thiểu bề mặt STL (≥ {min_thresh - 0.15:.2f} mm)',
+            'value_mm': round(stl_min_clear, 3),
+            'threshold': f'>= {min_thresh - 0.15:.2f} mm',
+            'passed': stl_min_clear >= (min_thresh - 0.15),
+        },
+        {
             'id': 'post_smoothing_clearance_min',
-            'name': f'Khoảng chừa tối thiểu sau smoothing (≥ {min_thresh:.1f} mm)',
+            'tier': 'advisory_obj',
+            'applies_to': ['OBJ'],
+            'name': f'Khoảng chừa tối thiểu sau smoothing OBJ (≥ {min_thresh:.2f} mm)',
             'value_mm': round(comp_min, 3),
             'threshold': f'>= {min_thresh:.2f} mm',
             'passed': comp_min >= min_thresh,
         },
         {
             'id': 'post_smoothing_clearance_mean',
-            'name': f'Khoảng chừa trung bình sau smoothing ({target_clear:.1f} ± 0.6 mm)',
+            'tier': 'advisory_obj',
+            'applies_to': ['OBJ'],
+            'name': f'Khoảng chừa trung bình sau smoothing OBJ ({target_clear:.1f} ± 0.65 mm)',
             'value_mm': round(comp_mean, 3),
-            'threshold': f'{target_clear - 0.6:.2f}..{target_clear + 0.6:.2f} mm',
+            'threshold': f'{target_clear - 0.65:.2f}..{target_clear + 0.65:.2f} mm',
             'passed': abs(comp_mean - target_clear) <= 0.65,
         },
         {
             'id': 'quad_aspect_ratio',
+            'tier': 'advisory_obj',
+            'applies_to': ['OBJ'],
             'name': 'Tỉ lệ cạnh lưới Quad nền Fusion (< 3.0)',
             'value': round(ar_max, 3),
             'over_3_count': ar_over3,
             'threshold': '< 3.0',
             'passed': ar_max < 3.0 and ar_over3 == 0,
         },
-        {
-            'id': 'watertight_and_collision',
-            'name': 'Vỏ STL kín, pháp tuyến đồng nhất & 0 điểm scan trong thành',
-            'scan_in_wall': int(result['report'].get('sampled_scan_in_wall_count', 0)),
-            'watertight': bool(result['report'].get('shell', {}).get('edge_watertight', False)),
-            'passed': bool(result['report'].get('shell', {}).get('edge_watertight', False)) and int(result['report'].get('sampled_scan_in_wall_count', 0)) == 0,
-        },
     ]
     if sg:
         g_err = max(abs(sg['min_mm'] - sg['target_mm']), abs(sg['max_mm'] - sg['target_mm']))
         qa_checks.append({
             'id': 'seam_gap_uniformity',
-            'name': f"Khe ghép 2 mảnh đồng đều ({sg['target_mm']:.1f} ± 1.0 mm)",
+            'tier': 'advisory_both',
+            'applies_to': ['STL', 'OBJ'],
+            'name': f"Khe ghép 2 mảnh đồng đều ({sg['target_mm']:.1f} ± 1.25 mm)",
             'min_mm': sg['min_mm'],
             'mean_mm': sg['mean_mm'],
             'max_mm': sg['max_mm'],
             'max_deviation_mm': round(g_err, 2),
-            'threshold': f"{sg['target_mm']:.1f} ± 1.0 mm",
+            'threshold': f"{sg['target_mm']:.1f} ± 1.25 mm",
             'passed': g_err <= 1.25,
         })
 
+    blocking_passed = all(c['passed'] for c in qa_checks if c['tier'] == 'blocking') and (not failures)
+    stl_qa_passed = blocking_passed and all(c['passed'] for c in qa_checks if 'STL' in c['applies_to'] and c['tier'] != 'advisory_both')
+    obj_qa_passed = blocking_passed and all(c['passed'] for c in qa_checks if 'OBJ' in c['applies_to'] and c['tier'] != 'advisory_both')
+    all_passed = blocking_passed and all(c['passed'] for c in qa_checks)
+    warnings = [c['name'] for c in qa_checks if not c['passed'] and c['tier'] != 'blocking']
+    blocking_errors = [c['name'] for c in qa_checks if not c['passed'] and c['tier'] == 'blocking']
+    if failures:
+        blocking_errors.append('Chu vi đối chiếu thước dây lệch vượt ngưỡng.')
+
+    if not blocking_passed:
+        qa_status = 'BLOCKED'
+    elif all_passed:
+        qa_status = 'PASS'
+    else:
+        qa_status = 'PASS_WITH_WARNINGS'
+
     result['report']['qa_gate'] = {
-        'schema': 'splintfit.qa-report.v1',
+        'schema': 'splintfit.qa-report.v2',
         'disclaimer': 'Research prototype QA metrics only. Not clinically validated for medical treatment.',
-        'overall_passed': all(c['passed'] for c in qa_checks),
+        'qa_status': qa_status,
+        'overall_passed': all_passed,
+        'blocking_passed': blocking_passed,
+        'stl_qa_passed': stl_qa_passed,
+        'obj_qa_passed': obj_qa_passed,
+        'blocking_errors': blocking_errors,
+        'warnings': warnings,
         'checks': qa_checks,
         'pia_compensation': pia,
         'seam_gap_measured': sg,
@@ -904,22 +977,33 @@ def attach_measurements(result, mesh, p):
         result['report']['technical_checks'].insert(
             2,
             {
-                'name': f"Giữ đúng khoảng hở sau làm mượt Fusion (≥ {comp_min:.2f} mm)",
-                'status': 'PASSED' if comp_min >= min_thresh else 'FAILED',
+                'name': f"OBJ Fusion: khoảng chừa sau làm mượt (≥ {comp_min:.2f} mm)",
+                'status': 'PASSED' if comp_min >= min_thresh else 'WARNING',
+            },
+        )
+    if ar_max > 0:
+        result['report']['technical_checks'].insert(
+            3,
+            {
+                'name': f"OBJ Fusion: tỉ lệ cạnh Quad (max {ar_max:.2f}, >3: {ar_over3} ô)",
+                'status': 'PASSED' if (ar_max < 3.0 and ar_over3 == 0) else 'WARNING',
             },
         )
     if sg:
         g_ok = max(abs(sg['min_mm'] - sg['target_mm']), abs(sg['max_mm'] - sg['target_mm'])) <= 1.25
         result['report']['technical_checks'].insert(
-            3,
+            4,
             {
                 'name': f"Khe ghép 2 mảnh đồng đều ({sg['min_mm']:.1f}–{sg['max_mm']:.1f} mm)",
-                'status': 'PASSED' if g_ok else 'FAILED',
+                'status': 'PASSED' if g_ok else 'WARNING',
             },
         )
-    if failures:
-        result['status']='blocked';result['export_ready']=False
-        result['report']['messages'].append('Chưa xuất: chu vi đã nhập lệch ngưỡng hoặc mặt cắt thiếu/không có một vòng kín. Kiểm tra cùng mặt phẳng đo, tỷ lệ và quét bổ sung.')
+    if not blocking_passed:
+        result['status'] = 'blocked'
+        result['export_ready'] = False
+        result['report']['messages'].append('Chặn xuất: ' + '; '.join(blocking_errors))
+    elif warnings:
+        result['report']['messages'].append('Cảnh báo QA (vẫn xuất được STL, cần kiểm kỹ OBJ trong Fusion): ' + '; '.join(warnings))
     return result
 
 

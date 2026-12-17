@@ -506,17 +506,37 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         raise DesignProblem('Vỏ mẫu có lỗi topology; cần thay thông số hoặc vùng scan.', fit.roi)
 
     # Separate regular, low-density All-Quad control cage for Fusion 360 Form (T-Spline)
-    # Choose (nc, nr) so quad cells are near-square (aspect ratio < 3.0) for smooth T-Spline conversion
+    # Use arc-length parameterization along every row so flat palm / curved wrist quads stay near-square (AR < 3.0)
     arc_len = float(2.0 * half * fit.radius_median)
     target_cell = max(6.0, min(9.5, p.hole_pitch_mm / 2.5))
     nc = max(16, int(round(arc_len / (0.82 * target_cell))))
     nr = max(28, int(round(length / (0.82 * target_cell))))
-    simple_uv = np.array([[j / nc, i / nr] for i in range(nr + 1) for j in range(nc + 1)])
+    dense_m = max(64, nc * 4)
+    u_dense = np.linspace(0.0, 1.0, dense_m)
+    v_rows = np.linspace(0.0, 1.0, nr + 1)
+    dense_uv = np.array([[u, v] for v in v_rows for u in u_dense])
+    _, dense_pts, _, _ = map_uv(dense_uv)
+    dense_grid = dense_pts.reshape(nr + 1, dense_m, 3)
+
+    target_grid = np.empty((nr + 1, nc + 1, 3), dtype=float)
+    simple_uv_rows = np.empty((nr + 1, nc + 1, 2), dtype=float)
+    s_targets = np.linspace(0.0, 1.0, nc + 1)
+    for r_idx in range(nr + 1):
+        row_pts = dense_grid[r_idx]
+        seg = np.linalg.norm(np.diff(row_pts, axis=0), axis=1)
+        cum = np.concatenate(([0.0], np.cumsum(seg)))
+        total = max(float(cum[-1]), 1e-9)
+        s_norm = cum / total
+        for dim in range(3):
+            target_grid[r_idx, :, dim] = np.interp(s_targets, s_norm, row_pts[:, dim])
+        u_res = np.interp(s_targets, s_norm, u_dense)
+        simple_uv_rows[r_idx, :, 0] = u_res
+        simple_uv_rows[r_idx, :, 1] = v_rows[r_idx]
+
+    simple_uv = simple_uv_rows.reshape(-1, 2)
     simple_q = np.array([[i * (nc + 1) + j, i * (nc + 1) + j + 1, (i + 1) * (nc + 1) + j + 1, (i + 1) * (nc + 1) + j] for i in range(nr) for j in range(nc)])
-    _, simple_target_pts, _, _ = map_uv(simple_uv)
-    target_grid = simple_target_pts.reshape(nr + 1, nc + 1, 3)
     # Apply PIA compensation so the Catmull-Clark / T-Spline limit surface matches target clearance
-    comp_grid, pia_residual_max = _pia_compensate_cage(target_grid, iters=15)
+    comp_grid, pia_residual_max = _pia_compensate_cage(target_grid, iters=12, max_shift_mm=2.0)
     simple_points = comp_grid.reshape(-1, 3)
 
     # Measure limit-surface clearance before vs. after PIA compensation

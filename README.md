@@ -1,8 +1,8 @@
-# SplintFit Studio (`v4.3`)
+# SplintFit Studio (`v4.4`)
 
 Ứng dụng máy tính Windows độc lập (**PyQt6 + PyVistaQt**, chạy 100% cục bộ offline) hỗ trợ quy trình bán tự động từ **file quét 3D cánh tay** đến **nẹp 2 mảnh có độ dày in 3D trực tiếp**, đồng thời xuất **lưới nền All-Quad đã bù co smoothing PIA** cho **Autodesk Fusion 360 (Form / T-Spline)**.
 
-## Kết quả trực quan (`v4.3` trên tay thật `Artec3D_Eva_Arm_arm.stl`)
+## Kết quả trực quan (`v4.4` trên tay thật `Artec3D_Eva_Arm_arm.stl`)
 
 | Mặt mu bàn tay (Vành lỗ ngón cái đặc chắc) | Mặt lòng bàn tay (Thanh ôm lòng kín khít) |
 | :---: | :---: |

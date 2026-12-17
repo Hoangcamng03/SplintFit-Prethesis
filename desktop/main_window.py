@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Thiết kế nẹp 3D cá thể hóa (Desktop v4.3)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.4)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,12 +232,12 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.3 • In 3D + Form")
+        b = QLabel("Desktop v4.4 • Research Prototype")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
         row1.addStretch()
-        sub = QLabel("Thiết kế nẹp cổ tay–cẳng tay 3D cho Bác sĩ & Kỹ thuật viên")
+        sub = QLabel("Nguyên mẫu nghiên cứu thiết kế nẹp cổ tay–cẳng tay 3D (Chưa kiểm chứng lâm sàng)")
         sub.setObjectName("brandSub")
         title_col.addLayout(row1)
         title_col.addWidget(sub)
@@ -540,6 +540,14 @@ class SplintFitStudioWindow(QMainWindow):
         ts_row1.addStretch()
         ts_col.addLayout(ts_row1)
 
+        ts_row2 = QHBoxLayout()
+        ts_row2.addWidget(QLabel("Dịch lỗ ngón cái (từ đầu bàn tay):"))
+        self.sp_thumb_dist_quick = self._dspin(12.0, 75.0, 36.0, 2.0, " mm")
+        self.sp_thumb_dist_quick.setToolTip("Khoảng cách từ mép đầu bàn tay đến tâm lỗ xỏ ngón cái (tăng để dịch về phía cổ tay).")
+        self.sp_thumb_dist_quick.valueChanged.connect(self._sync_thumb_dist_quick)
+        ts_row2.addWidget(self.sp_thumb_dist_quick)
+        ts_col.addLayout(ts_row2)
+
         btn_flip_thumb = QPushButton("⇄ Đổi bên lỗ ngón cái (bấm nếu bị ngược phía)")
         btn_flip_thumb.setStyleSheet("padding: 4px 10px; font-size: 11.5px;")
         btn_flip_thumb.clicked.connect(self._flip_thumb_side)
@@ -613,8 +621,8 @@ class SplintFitStudioWindow(QMainWindow):
         self._step_header(
             lay,
             "BƯỚC 3 / 5",
-            "Chọn cấu hình nẹp lâm sàng",
-            "Chỉ cần chọn 4 nhóm trực quan theo tình trạng bệnh nhân — không cần nhớ thông số CAD.",
+            "Thiết lập thông số hình học (Nghiên cứu)",
+            "Các mức cài sẵn là thông số hình học thử nghiệm (chưa phải chỉ định điều trị lâm sàng).",
         )
 
         self.preset_groups: dict[str, QButtonGroup] = {}
@@ -622,35 +630,35 @@ class SplintFitStudioWindow(QMainWindow):
             lay,
             "0. Cấu trúc nẹp (1 mảnh / 2 mảnh)",
             "mode",
-            [("bivalve", "Nẹp 2 mảnh tháo lắp\nCó 3 dải dây đai (Khuyên dùng)"), ("single", "Nẹp 1 mảnh máng hở\nĐeo kiểu máng")],
+            [("bivalve", "Nẹp 2 mảnh tháo lắp\nCó 3 dải đai cố định"), ("single", "Nẹp 1 mảnh máng hở\nDạng máng đơn")],
             "bivalve",
         )
         self._add_preset_card(
             lay,
-            "1. Tình trạng tay (Độ ôm & lót đệm)",
+            "1. Khoảng chừa & Lớp lót (Thông số thử nghiệm)",
             "fit",
-            [("swollen", "Đang sưng\nThoáng + lót dày"), ("standard", "Ổn định\nVừa tiêu chuẩn"), ("snug", "Ôm sát\nKhông lót mút")],
+            [("swollen", "Rộng + lót dày\nTổng hở 3,5 mm"), ("standard", "Tiêu chuẩn\nTổng hở 2,0 mm"), ("snug", "Khít không lót\nTổng hở 1,3 mm")],
             "standard",
         )
         self._add_preset_card(
             lay,
-            "2. Độ cứng vỏ nẹp",
+            "2. Độ dày thành vật liệu (Shell thickness)",
             "rigidity",
-            [("light", "Nhẹ\nDày 2,8 mm"), ("medium", "Tiêu chuẩn\nDày 3,2 mm"), ("rigid", "Cứng chắc\nDày 4,0 mm")],
+            [("light", "Mỏng nhẹ\nDày 2,8 mm"), ("medium", "Tiêu chuẩn\nDày 3,2 mm"), ("rigid", "Dày cứng\nDày 4,0 mm")],
             "medium",
         )
         self._add_preset_card(
             lay,
-            "3. Kiểu lưới thoáng khí",
+            "3. Cấu hình lỗ thông khí (Hole pitch / ratio)",
             "vent",
-            [("honeycomb", "Tổ ong thoáng\nSo le thoáng cao"), ("moderate", "Thoáng vừa\nThành dày hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
+            [("honeycomb", "Lỗ thoáng cao\nBước 20 mm • 0,58"), ("moderate", "Lỗ thoáng vừa\nBước 25 mm • 0,48"), ("solid", "Vỏ đặc kín\n0 lỗ thông khí")],
             "honeycomb",
         )
         self._add_preset_card(
             lay,
-            "4. Đường mở đầu bàn tay",
+            "4. Đường mép đầu bàn tay (chế độ cổ tay)",
             "notch",
-            [("wide", "Mở rộng\nGập cổ tay"), ("mild", "Vừa phải\nKhoét nhẹ"), ("straight", "Cắt thẳng\nKhuyên cho Form")],
+            [("wide", "Khoét rộng\nSâu 22 mm"), ("mild", "Khoét nhẹ\nSâu 14 mm"), ("straight", "Cắt thẳng\n0 mm (Tốt cho Form)")],
             "wide",
         )
 
@@ -678,19 +686,29 @@ class SplintFitStudioWindow(QMainWindow):
         form.addRow("Cấu trúc nẹp:", self.sp_mode)
 
         self.sp_clearance = self._dspin(0.5, 6.0, 1.5, 0.25, " mm")
+        self.sp_clearance.setToolTip("Skin clearance: Khoảng chừa hình học giữa da và mặt trong nẹp (chưa tính lớp lót).")
         self.sp_padding = self._dspin(0.0, 5.0, 0.5, 0.25, " mm")
+        self.sp_padding.setToolTip("Padding thickness: Không gian cộng thêm cho lớp mút đệm dự kiến.")
         self.sp_thickness = self._dspin(2.0, 6.0, 3.2, 0.2, " mm")
+        self.sp_thickness.setToolTip("Shell thickness: Độ dày thành vật liệu của vỏ nẹp STL.")
         self.sp_flare = self._dspin(0.0, 3.5, 1.4, 0.2, " mm")
+        self.sp_flare.setToolTip("Rim flare: Mức loe ra ngoài ở 2 đầu mép nẹp giúp giảm cấn da.")
         self.sp_seam = self._dspin(2.0, 12.0, 4.0, 0.5, " mm")
+        self.sp_seam.setToolTip("Seam gap: Khe hở vật lý giữa hai mảnh nẹp dọc trục cẳng tay.")
         self.sp_vent = QCheckBox("Bật lỗ thoáng khí lưới tổ ong so le")
         self.sp_vent.setChecked(True)
         self.sp_pitch = self._dspin(16.0, 38.0, 20.0, 1.0, " mm")
+        self.sp_pitch.setToolTip("Hole pitch: Khoảng cách tâm-tới-tâm giữa các lỗ thông khí.")
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
+        self.sp_ratio.setToolTip("Hole ratio: Tỉ lệ đường kính lỗ trong mỗi ô lưới thiết kế.")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
         self.sp_thumb_h = self._dspin(24.0, 72.0, 36.0, 2.0, " mm")
+        self.sp_thumb_h.setToolTip("Thumb opening height: Chiều cao dọc trục của vùng mở dành cho ngón cái.")
         self.sp_thumb_deg = self._dspin(10.0, 56.0, 28.0, 2.0, "°")
+        self.sp_thumb_deg.setToolTip("Thumb opening depth: Góc mở rộng về mỗi mảnh tại cửa ngón cái.")
         self.sp_thumb_dist = self._dspin(12.0, 75.0, 36.0, 2.0, " mm")
+        self.sp_thumb_dist.setToolTip("Khoảng cách từ mép đầu bàn tay đến tâm lỗ ngón cái.")
 
         form.addRow("Khoảng hở thoáng da:", self.sp_clearance)
         form.addRow("Độ dày lớp lót mút:", self.sp_padding)
@@ -847,22 +865,22 @@ class SplintFitStudioWindow(QMainWindow):
         l_dir.addLayout(q_row)
         lay.addWidget(c_dir)
 
-        c_files, l_files = _make_card("2 cách dùng sau khi xuất (đặt tên theo Mã ca)")
+        c_files, l_files = _make_card("2 đường xuất (khác nhau về cấu trúc)")
         info = QLabel(
-            "• <b>Cách 1 — In 3D ngay (không cần Fusion 360):</b> Nạp <b>A-1_print.stl</b> & <b>A-2_print.stl</b> vào phần mềm in 3D.<br>"
-            "• <b>Cách 2 — Chỉnh dáng thêm trong Fusion 360:</b> Nạp <b>A-1.obj</b> & <b>A-2.obj</b> (nền All-Quad đã bù co) + <b>A_scan.stl</b>.<br>"
-            "• <b>Báo cáo đi kèm:</b> <b>qa_report.json</b> (kiểm định khoảng hở) & <b>holes_spec.json</b> (tọa độ lỗ)."
+            "• <b>STL in thử (A-1_print.stl, A-2_print.stl):</b> Đã có độ dày thành, lỗ thoáng & loe mép — nạp thẳng vào slicer.<br>"
+            "• <b>OBJ Fusion (A-1.obj, A-2.obj):</b> Chỉ là <b>mặt trong không lỗ, không độ dày</b> (All-Quad đã bù PIA) — tự <i>Thicken</i> trong Fusion 360.<br>"
+            "• <b>Kiểm định:</b> <b>A_scan.stl</b>, <b>qa_report.json</b> & <b>holes_spec.json</b>."
         )
         info.setProperty("class", "muted")
         info.setTextFormat(Qt.TextFormat.RichText)
         info.setWordWrap(True)
         l_files.addWidget(info)
 
-        self.chk_canonical_z = QCheckBox("Chuẩn hóa hệ tọa độ trục +Z (gốc 0,0,0 tại tâm đầu gần khuỷu)")
+        self.chk_canonical_z = QCheckBox("Chuẩn hóa trục +Z (gốc 0,0,0 gần khuỷu)")
         self.chk_canonical_z.setChecked(True)
         l_files.addWidget(self.chk_canonical_z)
 
-        self.chk_export_full = QCheckBox("Kèm thêm gói nghiên cứu đầy đủ (CSV đối chiếu, tham số Fusion, viewer 3D)")
+        self.chk_export_full = QCheckBox("Kèm gói nghiên cứu đầy đủ (CSV, viewer 3D)")
         l_files.addWidget(self.chk_export_full)
 
         self.export_result_lbl = QLabel("")
@@ -1059,6 +1077,13 @@ class SplintFitStudioWindow(QMainWindow):
 
         self._reset_safe_sliders()
         self._render_scene(reset_cam=True)
+        # Check physical scale plausibility before auto-building (catches m/cm unit mistakes!)
+        if sugg.get("scale_status", "OK") != "OK":
+            self._set_status(
+                f"⚠ {sugg.get('scale_warning', 'Kích thước scan bất thường.')} Hãy kiểm tra lại đơn vị (mm/cm/m) ở Bước 1 trước khi dựng nẹp.",
+                "error",
+            )
+            return
         if self.chk_auto_build.isChecked():
             ok = self.run_build(stay_on_step=True)
             if not ok and auto_thumb:
@@ -1074,14 +1099,14 @@ class SplintFitStudioWindow(QMainWindow):
                 self._go_to_step(1)
                 if auto_thumb:
                     self._set_status(
-                        "Đã tự nhận diện bàn tay & ngón cái → dựng sẵn nẹp cổ tay–bàn tay có cửa xỏ ngón cái! "
-                        "Muốn nẹp ôm khít hơn hoặc rộng hơn, sang Bước 3 chọn Tình trạng tay (Ôm sát / Ổn định / Đang sưng).",
+                        "Đã tự nhận diện bàn tay & ngón cái → dựng sẵn nẹp cổ tay–bàn tay có lỗ xỏ ngón cái! "
+                        "Bạn có thể xác nhận hoặc chỉnh lại cỡ/vị trí lỗ ngón cái ngay bên dưới.",
                         "success",
                     )
                 else:
                     self._set_status(
                         "Đã tự động khóa vùng cẳng tay–cổ tay và dựng sẵn nẹp 2 mảnh! "
-                        "Muốn nẹp ôm khít hơn hoặc rộng hơn, sang Bước 3 chọn Tình trạng tay (Ôm sát / Ổn định / Đang sưng).",
+                        "Muốn nẹp ôm khít hơn hoặc rộng hơn, sang Bước 3 hoặc Bước 4 bấm nút chỉnh nhanh.",
                         "success",
                     )
 
@@ -1091,6 +1116,10 @@ class SplintFitStudioWindow(QMainWindow):
             # Clean straight palmar edge works best with the radial thumb-arch cutout
             self.sp_notch_depth.setValue(0.0)
         self._reset_safe_sliders()
+
+    def _sync_thumb_dist_quick(self, val: float):
+        if abs(self.sp_thumb_dist.value() - val) > 1e-4:
+            self.sp_thumb_dist.setValue(val)
 
     def _quick_thumb_size(self, height_mm: float, depth_deg: float):
         self.sp_thumb_h.setValue(height_mm)
@@ -1132,8 +1161,12 @@ class SplintFitStudioWindow(QMainWindow):
             t_idx = self.cmb_thumb_side.findData(sf.get("thumb_side", "plus"))
             if t_idx >= 0:
                 self.cmb_thumb_side.setCurrentIndex(t_idx)
-            self.sp_thumb_dist.setValue(float(sf.get("thumb_center_from_distal_mm", 28.0)))
-            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 48.0)))
+            t_dist = float(sf.get("thumb_center_from_distal_mm", 36.0))
+            self.sp_thumb_dist.setValue(t_dist)
+            self.sp_thumb_dist_quick.blockSignals(True)
+            self.sp_thumb_dist_quick.setValue(t_dist)
+            self.sp_thumb_dist_quick.blockSignals(False)
+            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 36.0)))
         else:
             self.sl_ang.setValue(0)
         self._syncing_sliders = False
@@ -1258,7 +1291,8 @@ class SplintFitStudioWindow(QMainWindow):
         badge_map = {
             "PASSED": ("Đạt", "#DCFCE7", "#166534"),
             "PASSED_SAMPLED": ("Đạt", "#DCFCE7", "#166534"),
-            "FAILED": ("Cần chỉnh", "#FEE2E2", "#991B1B"),
+            "WARNING": ("Cảnh báo", "#FEF3C7", "#92400E"),
+            "FAILED": ("Chặn xuất", "#FEE2E2", "#991B1B"),
             "NOT_ENTERED": ("Chưa đo", "#E2E8F0", "#475569"),
             "NOT_VALIDATED": ("Chưa thử lâm sàng", "#FEF3C7", "#92400E"),
         }
@@ -1294,6 +1328,12 @@ class SplintFitStudioWindow(QMainWindow):
         if not self.build_result or not self.last_params or self.active_mesh is None:
             self._set_status("Hãy tạo mô hình nẹp 3D ở Bước 3 trước khi xuất.", "error")
             self._go_to_step(2)
+            return None
+        if not self.build_result.get("export_ready", False):
+            qa = (self.build_result.get("report") or {}).get("qa_gate") or {}
+            errs = "; ".join(qa.get("blocking_errors") or ["Còn lỗi chặn xuất trong QA Gate."])
+            self._set_status(f"Bị chặn xuất bởi QA Gate: {errs}", "error")
+            self._go_to_step(3)
             return None
 
         base_str = (override_dir if override_dir is not None else self.export_dir_input.text()).strip()
