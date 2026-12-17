@@ -600,8 +600,8 @@ class SplintFitStudioWindow(QMainWindow):
         self.span_live_pill.setProperty("class", "metricPill")
         l1.addWidget(self.span_live_pill)
 
-        btn_reset = QPushButton("Đặt lại vùng an toàn mặc định")
-        btn_reset.clicked.connect(self._reset_safe_sliders)
+        btn_reset = QPushButton("↺ Đặt lại hình dáng mặc định tối ưu")
+        btn_reset.clicked.connect(lambda: (self._reset_safe_sliders(), self.run_build(stay_on_step=True)))
         btn_rebuild_here = QPushButton("Cập nhật lại nẹp 3D theo vị trí vừa chỉnh")
         btn_rebuild_here.setProperty("class", "secondaryBtn")
         btn_rebuild_here.clicked.connect(lambda: self.run_build(stay_on_step=True))
@@ -1180,7 +1180,8 @@ class SplintFitStudioWindow(QMainWindow):
             self.sp_thumb_dist_quick.blockSignals(True)
             self.sp_thumb_dist_quick.setValue(t_dist)
             self.sp_thumb_dist_quick.blockSignals(False)
-            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 38.0)))
+            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 34.0)))
+            self.sp_thumb_deg.setValue(17.0)
         else:
             self._thumb_anchor_z = None
             self.sl_ang.setValue(0)
