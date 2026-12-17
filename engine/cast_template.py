@@ -131,13 +131,21 @@ class ScanFit:
         self.theta = np.linspace(-np.pi, np.pi, 129)
         slices_data = []
         raw_cs = []
+        n_loops_list = []
         for zvalue in zs:
             try:
-                xy, edges = _segments(mesh, self.origin + self.z * zvalue, self.z, self.x, self.y, allow_multi_loop=allow_palm)
+                loops = _extract_closed_loops(mesh, self.origin + self.z * zvalue, self.z, self.x, self.y)
+                if len(loops) > 1:
+                    if not allow_palm:
+                        raise ValueError('Có nhiều vòng mặt cắt (ví dụ ngón tay rời). Thu vùng dưới các ngón hoặc bật chế độ Nẹp cổ tay–bàn tay có cửa ngón cái.')
+                    if len(loops) >= 4:
+                        raise ValueError('Vùng chọn đã đi vào 4 ngón tay rời. Hãy thu ngắn đầu bàn tay về nếp lằn gan tay xa.')
+                xy, edges = loops[0][0], loops[0][1]
                 loop_verts = np.unique(edges)
                 c = (xy[loop_verts].min(axis=0) + xy[loop_verts].max(axis=0)) / 2
                 slices_data.append((zvalue, xy, edges))
                 raw_cs.append(c)
+                n_loops_list.append(len(loops))
             except ValueError as exc:
                 raise DesignProblem(f'Mặt cắt cách đầu vùng {zvalue - self.start:.1f} mm: {exc}', roi) from exc
         raw_cs = np.asarray(raw_cs)
@@ -198,9 +206,28 @@ class ScanFit:
         self.centers = np.asarray(cs)
         self.radii = np.asarray(rs)
         if allow_palm and len(zs) >= 6:
-            # Gentle outer-envelope smoothing: eliminates thumb-web step while hugging the wrist/palm closely
+            # Remove the protruding thumb-base "shark-fin" bulge just below thumb detachment
+            # by smoothly bridging the radial-side sector from clean wrist below to clean detached palm above
+            split_indices = [i for i, nl in enumerate(n_loops_list) if nl >= 2]
+            if split_indices:
+                idx_split = split_indices[0]
+                z_split = zs[idx_split]
+                idx_lo = int(np.searchsorted(zs, z_split - 34.0))
+                idx_hi = min(len(zs) - 1, int(np.searchsorted(zs, z_split + 4.0)))
+                if idx_hi > idx_lo + 1:
+                    thumb_th = (np.pi / 2.0) if str(getattr(p, 'thumb_side', 'plus')) == 'plus' else (-np.pi / 2.0)
+                    dth = np.abs((self.theta - thumb_th + np.pi) % (2.0 * np.pi) - np.pi)
+                    sec_w = np.maximum(0.0, np.cos(np.minimum(dth / np.deg2rad(62.0), 1.0) * (np.pi / 2.0))) ** 2
+                    r_lo = self.radii[idx_lo]
+                    r_hi = self.radii[idx_hi]
+                    for k in range(idx_lo + 1, idx_hi):
+                        alpha = (zs[k] - zs[idx_lo]) / max(zs[idx_hi] - zs[idx_lo], 1e-6)
+                        r_bridge = (1.0 - alpha) * r_lo + alpha * r_hi
+                        # Only trim outward thumb-protrusion spikes; never pull inward past the clean bridge
+                        self.radii[k] = (1.0 - sec_w) * self.radii[k] + sec_w * np.minimum(self.radii[k], r_bridge + 1.5)
+            # Gentle longitudinal smoothing for a clean wrist-to-palm transition
             smooth_r = gaussian_filter1d(self.radii, sigma=1.4, axis=0, mode='nearest')
-            self.radii = np.maximum(self.radii, smooth_r)
+            self.radii = 0.65 * smooth_r + 0.35 * np.maximum(self.radii, smooth_r)
         self.interp = RegularGridInterpolator((zs, self.theta), self.radii, bounds_error=True)
         self.radius_min = float(self.radii.min())
         self.radius_median = float(np.median(self.radii))

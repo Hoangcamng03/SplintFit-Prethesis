@@ -253,9 +253,9 @@ def suggested_points(mesh):
                     palm_max = zv
                 except Exception:
                     break
-            # Keep a small safety inset before finger split
-            if palm_max > safe_hi + 12.0:
-                palm_max = max(safe_hi, palm_max - 6.0)
+            # Stop cleanly at the distal palmar crease (~12 mm before 4-finger split) for free finger flexion
+            if palm_max > safe_hi + 16.0:
+                palm_max = max(safe_hi, palm_max - 12.0)
             # Fine-probe the palm band to locate the exact separated thumb loop (2nd largest closed loop)
             if palm_max > safe_hi + 8.0:
                 thumb_vecs = []
@@ -285,11 +285,11 @@ def suggested_points(mesh):
                         thumb_side = 'minus'
                     t_z0 = min(thumb_zs)
                     t_z1 = max(thumb_zs)
-                    # Center the thumb arch PROXIMAL to t_z0 (where the thumb emerges from the palm)
-                    # so the arch removes the thumb-base bulge AND closes cleanly into a palmar bar above the web space!
-                    arch_center_z = t_z0 - 10.0
-                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 18.0, 68.0)), 1)
-                    thumb_height_mm = round(float(np.clip(36.0, 32.0, 42.0)), 1)
+                    # Center the thumb arch right where the thumb emerges (t_z0 - 3 mm)
+                    # now that ScanFit bridges the protruding thumb-base bulge cleanly
+                    arch_center_z = t_z0 - 3.0
+                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 12.0, 62.0)), 1)
+                    thumb_height_mm = round(float(np.clip(38.0, 32.0, 44.0)), 1)
                     thumb_detected = True
     except Exception:
         palm_max = safe_hi

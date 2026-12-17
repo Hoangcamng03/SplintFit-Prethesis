@@ -1174,13 +1174,15 @@ class SplintFitStudioWindow(QMainWindow):
             t_idx = self.cmb_thumb_side.findData(sf.get("thumb_side", "plus"))
             if t_idx >= 0:
                 self.cmb_thumb_side.setCurrentIndex(t_idx)
-            t_dist = float(sf.get("thumb_center_from_distal_mm", 36.0))
+            t_dist = float(sf.get("thumb_center_from_distal_mm", 22.0))
+            self._thumb_anchor_z = float(max_z) - t_dist
             self.sp_thumb_dist.setValue(t_dist)
             self.sp_thumb_dist_quick.blockSignals(True)
             self.sp_thumb_dist_quick.setValue(t_dist)
             self.sp_thumb_dist_quick.blockSignals(False)
-            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 36.0)))
+            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 38.0)))
         else:
+            self._thumb_anchor_z = None
             self.sl_ang.setValue(0)
         self._syncing_sliders = False
         if use_palm and sf.get("thumb_detected"):
@@ -1208,6 +1210,13 @@ class SplintFitStudioWindow(QMainWindow):
 
         z_start = sf["safe_min_mm"] + p_rel
         z_end = sf["safe_min_mm"] + d_rel
+        # Keep the thumb opening locked to the real anatomical thumb z when the user adjusts distal length!
+        if changed == "dist" and self.chk_thumb_mode.isChecked() and getattr(self, "_thumb_anchor_z", None) is not None:
+            new_t_dist = float(np.clip(z_end - self._thumb_anchor_z, 10.0, 75.0))
+            self.sp_thumb_dist.setValue(new_t_dist)
+            self.sp_thumb_dist_quick.blockSignals(True)
+            self.sp_thumb_dist_quick.setValue(new_t_dist)
+            self.sp_thumb_dist_quick.blockSignals(False)
         z_mid = 0.5 * (z_start + z_end)
         ang = math.radians(self.sl_ang.value())
         r_side = (sf.get("radius_est_mm") or 30.0) + 12.0
@@ -1251,7 +1260,7 @@ class SplintFitStudioWindow(QMainWindow):
             thumb_height_mm=float(self.sp_thumb_h.value()),
             thumb_depth_deg=float(self.sp_thumb_deg.value()),
             thumb_center_from_distal_mm=float(self.sp_thumb_dist.value()),
-            max_sampled_deviation_mm=8.0 if use_thumb else 1.5,
+            max_sampled_deviation_mm=14.0 if use_thumb else 1.5,
             auto_orient_open_normals=True,
         )
 

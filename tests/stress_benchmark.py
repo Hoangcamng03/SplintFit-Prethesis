@@ -111,7 +111,7 @@ def run_case(name: str, mesh: pv.PolyData, expect_reject: bool = False, fixed_sf
             thumb_height_mm=sf.get("thumb_height_mm", 38.0),
             thumb_depth_deg=22.0,
             thumb_center_from_distal_mm=sf.get("thumb_center_from_distal_mm", 24.0),
-            max_sampled_deviation_mm=8.0 if use_thumb else 1.5,
+            max_sampled_deviation_mm=14.0 if use_thumb else 1.5,
             auto_orient_open_normals=True,
         )
         res = build(mesh, params)
