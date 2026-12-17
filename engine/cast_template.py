@@ -217,14 +217,14 @@ class ScanFit:
                 if idx_hi > idx_lo + 1:
                     thumb_th = (np.pi / 2.0) if str(getattr(p, 'thumb_side', 'plus')) == 'plus' else (-np.pi / 2.0)
                     dth = np.abs((self.theta - thumb_th + np.pi) % (2.0 * np.pi) - np.pi)
-                    sec_w = np.maximum(0.0, np.cos(np.minimum(dth / np.deg2rad(62.0), 1.0) * (np.pi / 2.0))) ** 2
+                    sec_w = np.maximum(0.0, np.cos(np.minimum(dth / np.deg2rad(48.0), 1.0) * (np.pi / 2.0))) ** 2
                     r_lo = self.radii[idx_lo]
                     r_hi = self.radii[idx_hi]
                     for k in range(idx_lo + 1, idx_hi):
                         alpha = (zs[k] - zs[idx_lo]) / max(zs[idx_hi] - zs[idx_lo], 1e-6)
                         r_bridge = (1.0 - alpha) * r_lo + alpha * r_hi
-                        # Only trim outward thumb-protrusion spikes; never pull inward past the clean bridge
-                        self.radii[k] = (1.0 - sec_w) * self.radii[k] + sec_w * np.minimum(self.radii[k], r_bridge + 1.5)
+                        # Only trim far-outward thumb-protrusion spikes; keep generous clearance (+3 mm) over thumb base
+                        self.radii[k] = (1.0 - sec_w) * self.radii[k] + sec_w * np.minimum(self.radii[k], r_bridge + 3.0)
             # Gentle longitudinal smoothing for a clean wrist-to-palm transition
             smooth_r = gaussian_filter1d(self.radii, sigma=1.4, axis=0, mode='nearest')
             self.radii = 0.65 * smooth_r + 0.35 * np.maximum(self.radii, smooth_r)
@@ -501,13 +501,20 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         raw, normals = fit.points_normals(theta, z)
         offsets = np.full(len(raw), p.clearance_mm + p.padding_mm)
 
-        # Gentle proximal & distal rim flare (~14 mm band) so rims don't dig into skin
+        # Gentle proximal & distal rim flare (~14 mm band) + outward thumb-arch lip flare so rims never dig into thumb skin
         if rim_flare_mm > 0:
             v = uv[:, 1]
             band = min(0.14, 15.0 / max(length, 40.0))
             prox_flare = np.maximum(0.0, 1.0 - v / band) ** 2
             dist_flare = np.maximum(0.0, 1.0 - (1.0 - v) / band) ** 2
             offsets += rim_flare_mm * (prox_flare + dist_flare)
+        if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
+            half_h = max(10.0, 0.5 * thumb_height_mm)
+            arch_z = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / (half_h + 4.0)) ** 2) ** 2
+            carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
+            u_dist = (1.0 - uv[:, 0]) if carve_high else uv[:, 0]
+            edge_w = np.maximum(0.0, 1.0 - u_dist / 0.28) ** 2
+            offsets += 2.2 * arch_z * edge_w
 
         for relief in p.reliefs or []:
             point = np.asarray(relief['point'])

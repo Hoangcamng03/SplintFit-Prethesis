@@ -49,9 +49,9 @@ class Parameters:
     rim_flare_mm: float = 1.4
     thumb_opening: bool = False
     thumb_side: str = 'plus'
-    thumb_height_mm: float = 30.0
-    thumb_depth_deg: float = 20.0
-    thumb_center_from_distal_mm: float = 29.0
+    thumb_height_mm: float = 34.0
+    thumb_depth_deg: float = 34.0
+    thumb_center_from_distal_mm: float = 28.0
 
 
 def triangles(mesh):
@@ -243,7 +243,8 @@ def suggested_points(mesh):
         thumb_seam_angle_deg = 0.0
         thumb_side = 'plus'
         thumb_center_from_distal_mm = 28.0
-        thumb_height_mm = 48.0
+        thumb_height_mm = 34.0
+        detected_hand_side = None
         if best_len >= 4:
             from cast_template import _extract_closed_loops
             for idx in range(best_start + best_len - 1, len(probe_fracs)):
@@ -285,19 +286,33 @@ def suggested_points(mesh):
                         thumb_side = 'minus'
                     t_z0 = min(thumb_zs)
                     t_z1 = max(thumb_zs)
-                    # Center the enclosed oval thumb hole at t_z0 - 11 mm with height 30 mm (half_h = 15 mm)
-                    # so top of hole stops ~14 mm below palm_max -> forms a clean, closed 1st-web-space bridge on BOTH pieces!
-                    arch_center_z = t_z0 - 11.0
+                    # Center the enclosed oval thumb hole at t_z0 - 9 mm with height 34 mm (half_h = 17 mm)
+                    # leaving a solid ~11 mm bridge in the 1st web space while clearing the full thumb width!
+                    arch_center_z = t_z0 - 9.0
                     thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 24.0, 60.0)), 1)
-                    thumb_height_mm = 30.0
+                    thumb_height_mm = 34.0
                     thumb_detected = True
+                    # 3D Left/Right hand chirality detection via right-hand rule (v_radial x v_palmar) . z
+                    v_rad = mean_v[0] * x + mean_v[1] * y
+                    v_rad_norm = float(np.linalg.norm(v_rad))
+                    if v_rad_norm > 1e-6:
+                        v_rad = v_rad / v_rad_norm
+                        n_perp = np.cross(z, v_rad)
+                        n_perp = n_perp / max(float(np.linalg.norm(n_perp)), 1e-9)
+                        palm_pts = pts[(values >= safe_hi) & (values <= palm_max)]
+                        tip_pts = pts[values > palm_max + 20.0]
+                        if len(palm_pts) >= 20 and len(tip_pts) >= 20:
+                            palmar_shift = float((tip_pts.mean(axis=0) - palm_pts.mean(axis=0)) @ n_perp)
+                            if abs(palmar_shift) > 0.5:
+                                detected_hand_side = 'Tay trái' if palmar_shift > 0 else 'Tay phải'
     except Exception:
         palm_max = safe_hi
         thumb_detected = False
         thumb_seam_angle_deg = 0.0
         thumb_side = 'plus'
         thumb_center_from_distal_mm = 28.0
-        thumb_height_mm = 48.0
+        thumb_height_mm = 34.0
+        detected_hand_side = None
 
     # Center origin laterally on the valid forearm-wrist segment so 3D rings sit dead-center
     seg_pts = pts[(values >= safe_lo) & (values <= safe_hi)]
@@ -350,6 +365,7 @@ def suggested_points(mesh):
             'thumb_side': str(thumb_side),
             'thumb_center_from_distal_mm': float(thumb_center_from_distal_mm),
             'thumb_height_mm': float(thumb_height_mm),
+            'detected_hand_side': detected_hand_side,
         },
     }
 

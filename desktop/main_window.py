@@ -532,7 +532,7 @@ class SplintFitStudioWindow(QMainWindow):
 
         ts_row1 = QHBoxLayout()
         ts_row1.addWidget(QLabel("Cỡ lỗ xỏ ngón cái:"))
-        for label, h_val, deg_val in [("Nhỏ", 26.0, 16.0), ("Vừa", 30.0, 20.0), ("Rộng", 36.0, 24.0)]:
+        for label, h_val, deg_val in [("Nhỏ", 30.0, 26.0), ("Vừa", 34.0, 34.0), ("Rộng", 40.0, 42.0)]:
             b_sz = QPushButton(label)
             b_sz.setStyleSheet("padding: 3px 10px; font-size: 11.5px;")
             b_sz.clicked.connect(lambda _c=False, hv=h_val, dv=deg_val: self._quick_thumb_size(hv, dv))
@@ -714,9 +714,9 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
-        self.sp_thumb_h = self._dspin(24.0, 72.0, 30.0, 2.0, " mm")
-        self.sp_thumb_deg = self._dspin(10.0, 56.0, 20.0, 2.0, "°")
-        self.sp_thumb_dist = self._dspin(10.0, 75.0, 29.0, 2.0, " mm")
+        self.sp_thumb_h = self._dspin(24.0, 72.0, 34.0, 2.0, " mm")
+        self.sp_thumb_deg = self._dspin(10.0, 56.0, 34.0, 2.0, "°")
+        self.sp_thumb_dist = self._dspin(10.0, 75.0, 28.0, 2.0, " mm")
 
         _add_explained("Khoảng hở trực tiếp với da:", self.sp_clearance, "Khe trống giữa da và mặt trong vỏ nhựa (chưa tính lớp lót).")
         _add_explained("Cộng thêm cho lớp lót mút:", self.sp_padding, "Đặt 0 mm nếu đeo trực tiếp; tăng lên 0,5–1,5 mm nếu có lót mút/vải.")
@@ -1075,6 +1075,11 @@ class SplintFitStudioWindow(QMainWindow):
         self.scan_summary_card.show()
         self.scene_badge.setText(f"{self.source_name} • {st['triangles']:,} mặt")
 
+        # Auto-set Left/Right hand chirality if detected from 3D thumb+finger anatomy
+        det_side = self.safe_frame.get("detected_hand_side") if self.safe_frame else None
+        if det_side in ("Tay trái", "Tay phải"):
+            self.hand_side_combo.setCurrentText(det_side)
+
         # Auto-detect optimal splint mode from scan anatomy (full hand + thumb -> v4.0; forearm only -> v3.2)
         auto_thumb = bool(
             self.safe_frame
@@ -1111,9 +1116,10 @@ class SplintFitStudioWindow(QMainWindow):
             if ok:
                 self._go_to_step(1)
                 if auto_thumb:
+                    side_note = f" ({det_side})" if det_side else ""
                     self._set_status(
-                        "Đã tự nhận diện bàn tay & ngón cái → dựng sẵn nẹp cổ tay–bàn tay có lỗ xỏ ngón cái! "
-                        "Bạn có thể xác nhận hoặc chỉnh lại cỡ/vị trí lỗ ngón cái ngay bên dưới.",
+                        f"Đã tự nhận diện{side_note} có bàn tay & ngón cái → dựng sẵn nẹp có lỗ xỏ ngón cái! "
+                        "Bạn có thể xác nhận lại bên tay ở góc trên phải hoặc chỉnh cỡ/vị trí lỗ ngón cái bên dưới.",
                         "success",
                     )
                 else:
@@ -1180,8 +1186,8 @@ class SplintFitStudioWindow(QMainWindow):
             self.sp_thumb_dist_quick.blockSignals(True)
             self.sp_thumb_dist_quick.setValue(t_dist)
             self.sp_thumb_dist_quick.blockSignals(False)
-            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 30.0)))
-            self.sp_thumb_deg.setValue(20.0)
+            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 34.0)))
+            self.sp_thumb_deg.setValue(34.0)
         else:
             self._thumb_anchor_z = None
             self.sl_ang.setValue(0)
