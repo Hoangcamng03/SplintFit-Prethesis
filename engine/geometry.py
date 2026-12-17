@@ -49,9 +49,9 @@ class Parameters:
     rim_flare_mm: float = 1.4
     thumb_opening: bool = False
     thumb_side: str = 'plus'
-    thumb_height_mm: float = 34.0
-    thumb_depth_deg: float = 17.0
-    thumb_center_from_distal_mm: float = 18.0
+    thumb_height_mm: float = 30.0
+    thumb_depth_deg: float = 20.0
+    thumb_center_from_distal_mm: float = 29.0
 
 
 def triangles(mesh):
@@ -253,9 +253,9 @@ def suggested_points(mesh):
                     palm_max = zv
                 except Exception:
                     break
-            # Stop cleanly proximal to MCP joints (~18 mm before 4-finger split) for full 90-deg finger flexion
-            if palm_max > safe_hi + 22.0:
-                palm_max = max(safe_hi, palm_max - 18.0)
+            # Stop proximal to MCP joints (~15 mm before 4-finger split) so radial bridge is ~14 mm and ulnar dips 12 mm
+            if palm_max > safe_hi + 20.0:
+                palm_max = max(safe_hi, palm_max - 15.0)
             # Fine-probe the palm band to locate the exact separated thumb loop (2nd largest closed loop)
             if palm_max > safe_hi + 8.0:
                 thumb_vecs = []
@@ -285,10 +285,11 @@ def suggested_points(mesh):
                         thumb_side = 'minus'
                     t_z0 = min(thumb_zs)
                     t_z1 = max(thumb_zs)
-                    # Center the thumb arch right where the thumb emerges (t_z0 - 3 mm) with a snug anatomical cutout
-                    arch_center_z = t_z0 - 3.0
-                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 10.0, 56.0)), 1)
-                    thumb_height_mm = 34.0
+                    # Center the enclosed oval thumb hole at t_z0 - 11 mm with height 30 mm (half_h = 15 mm)
+                    # so top of hole stops ~14 mm below palm_max -> forms a clean, closed 1st-web-space bridge on BOTH pieces!
+                    arch_center_z = t_z0 - 11.0
+                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 24.0, 60.0)), 1)
+                    thumb_height_mm = 30.0
                     thumb_detected = True
     except Exception:
         palm_max = safe_hi

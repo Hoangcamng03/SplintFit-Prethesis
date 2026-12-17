@@ -487,12 +487,12 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
 
         theta = low_arr + (high_arr - low_arr) * uv[:, 0]
         if thumb_opening:
-            # Anatomical distal palmar crease obliquity: lower by ~10 mm on the ulnar (little-finger) side
-            # so the rim never impinges on the 5th MCP joint while keeping a sturdy radial palmar bar!
+            # Anatomical distal palmar crease obliquity: lower by ~12 mm on the ulnar (little-finger) side
+            # so the rim never impinges on the 5th MCP joint while keeping a sturdy 14 mm radial palmar bridge!
             ulnar_th = (-np.pi / 2.0) if thumb_side == 'plus' else (np.pi / 2.0)
             d_ulnar = (theta - ulnar_th + np.pi) % (2.0 * np.pi) - np.pi
             ulnar_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_ulnar) / np.deg2rad(105.0), 1.0) * (np.pi / 2.0))) ** 2
-            dip = 10.0 * ulnar_w
+            dip = 12.0 * ulnar_w
         else:
             relative = (theta - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2 * np.pi) - np.pi
             width = np.deg2rad(p.hand_notch_width_deg) / 2
