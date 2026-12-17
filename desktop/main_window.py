@@ -638,7 +638,7 @@ class SplintFitStudioWindow(QMainWindow):
             lay,
             "1. Độ rộng bên trong nẹp (khe hở với da)",
             "fit",
-            [("swollen", "Rộng rãi (3,5 mm)\nĐể lót mút dày / tay sưng"), ("standard", "Vừa phải (2,0 mm)\nLót được lớp vải mỏng"), ("snug", "Ôm sát (1,3 mm)\nĐeo trực tiếp, không lót")],
+            [("swollen", "Rộng (3,5 mm)\nLót mút dày"), ("standard", "Vừa (2,0 mm)\nLót vải mỏng"), ("snug", "Ôm sát (1,3 mm)\nKhông lót mút")],
             "standard",
             subtitle="Khoảng trống giữa da tay và mặt trong vỏ nhựa (càng lớn đeo càng rộng).",
         )
