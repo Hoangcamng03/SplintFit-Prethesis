@@ -532,7 +532,7 @@ class SplintFitStudioWindow(QMainWindow):
 
         ts_row1 = QHBoxLayout()
         ts_row1.addWidget(QLabel("Cỡ lỗ xỏ ngón cái:"))
-        for label, h_val, deg_val in [("Nhỏ", 32.0, 22.0), ("Vừa", 36.0, 28.0), ("Rộng", 44.0, 34.0)]:
+        for label, h_val, deg_val in [("Nhỏ", 30.0, 14.0), ("Vừa", 34.0, 17.0), ("Rộng", 40.0, 22.0)]:
             b_sz = QPushButton(label)
             b_sz.setStyleSheet("padding: 3px 10px; font-size: 11.5px;")
             b_sz.clicked.connect(lambda _c=False, hv=h_val, dv=deg_val: self._quick_thumb_size(hv, dv))
@@ -714,9 +714,9 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
-        self.sp_thumb_h = self._dspin(24.0, 72.0, 36.0, 2.0, " mm")
-        self.sp_thumb_deg = self._dspin(10.0, 56.0, 28.0, 2.0, "°")
-        self.sp_thumb_dist = self._dspin(12.0, 75.0, 36.0, 2.0, " mm")
+        self.sp_thumb_h = self._dspin(24.0, 72.0, 34.0, 2.0, " mm")
+        self.sp_thumb_deg = self._dspin(10.0, 56.0, 17.0, 2.0, "°")
+        self.sp_thumb_dist = self._dspin(10.0, 75.0, 18.0, 2.0, " mm")
 
         _add_explained("Khoảng hở trực tiếp với da:", self.sp_clearance, "Khe trống giữa da và mặt trong vỏ nhựa (chưa tính lớp lót).")
         _add_explained("Cộng thêm cho lớp lót mút:", self.sp_padding, "Đặt 0 mm nếu đeo trực tiếp; tăng lên 0,5–1,5 mm nếu có lót mút/vải.")

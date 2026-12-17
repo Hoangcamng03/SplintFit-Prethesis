@@ -49,9 +49,9 @@ class Parameters:
     rim_flare_mm: float = 1.4
     thumb_opening: bool = False
     thumb_side: str = 'plus'
-    thumb_height_mm: float = 38.0
-    thumb_depth_deg: float = 22.0
-    thumb_center_from_distal_mm: float = 24.0
+    thumb_height_mm: float = 34.0
+    thumb_depth_deg: float = 17.0
+    thumb_center_from_distal_mm: float = 18.0
 
 
 def triangles(mesh):
@@ -253,9 +253,9 @@ def suggested_points(mesh):
                     palm_max = zv
                 except Exception:
                     break
-            # Stop cleanly at the distal palmar crease (~12 mm before 4-finger split) for free finger flexion
-            if palm_max > safe_hi + 16.0:
-                palm_max = max(safe_hi, palm_max - 12.0)
+            # Stop cleanly proximal to MCP joints (~18 mm before 4-finger split) for full 90-deg finger flexion
+            if palm_max > safe_hi + 22.0:
+                palm_max = max(safe_hi, palm_max - 18.0)
             # Fine-probe the palm band to locate the exact separated thumb loop (2nd largest closed loop)
             if palm_max > safe_hi + 8.0:
                 thumb_vecs = []
@@ -285,11 +285,10 @@ def suggested_points(mesh):
                         thumb_side = 'minus'
                     t_z0 = min(thumb_zs)
                     t_z1 = max(thumb_zs)
-                    # Center the thumb arch right where the thumb emerges (t_z0 - 3 mm)
-                    # now that ScanFit bridges the protruding thumb-base bulge cleanly
+                    # Center the thumb arch right where the thumb emerges (t_z0 - 3 mm) with a snug anatomical cutout
                     arch_center_z = t_z0 - 3.0
-                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 12.0, 62.0)), 1)
-                    thumb_height_mm = round(float(np.clip(38.0, 32.0, 44.0)), 1)
+                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 10.0, 56.0)), 1)
+                    thumb_height_mm = 34.0
                     thumb_detected = True
     except Exception:
         palm_max = safe_hi

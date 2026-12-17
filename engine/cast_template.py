@@ -486,11 +486,17 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
                 low_arr = low_arr + arch * thumb_depth_rad
 
         theta = low_arr + (high_arr - low_arr) * uv[:, 0]
-        relative = (theta - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2 * np.pi) - np.pi
-        width = np.deg2rad(p.hand_notch_width_deg) / 2
-        # Smooth anatomical U-shaped distal cutout for wrist-only mode; keep clean straight palmar rim in v4.0 thumb-opening mode
-        effective_notch = 0.0 if thumb_opening else p.hand_notch_depth_mm
-        dip = effective_notch * np.maximum(0, 1 - (relative / width) ** 2) ** 2
+        if thumb_opening:
+            # Anatomical distal palmar crease obliquity: lower by ~10 mm on the ulnar (little-finger) side
+            # so the rim never impinges on the 5th MCP joint while keeping a sturdy radial palmar bar!
+            ulnar_th = (-np.pi / 2.0) if thumb_side == 'plus' else (np.pi / 2.0)
+            d_ulnar = (theta - ulnar_th + np.pi) % (2.0 * np.pi) - np.pi
+            ulnar_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_ulnar) / np.deg2rad(105.0), 1.0) * (np.pi / 2.0))) ** 2
+            dip = 10.0 * ulnar_w
+        else:
+            relative = (theta - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2 * np.pi) - np.pi
+            width = np.deg2rad(p.hand_notch_width_deg) / 2
+            dip = p.hand_notch_depth_mm * np.maximum(0, 1 - (relative / width) ** 2) ** 2
         z = fit.start + uv[:, 1] * (length - dip)
         raw, normals = fit.points_normals(theta, z)
         offsets = np.full(len(raw), p.clearance_mm + p.padding_mm)
