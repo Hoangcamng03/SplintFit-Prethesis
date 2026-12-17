@@ -9,6 +9,25 @@
 
 ---
 
+## Mốc 17 — 16–18/12/2026: Hoàn thiện v4.3 — Sửa tâm vòm ngón cái (`t_z0 - 10 mm`), Vành đặc gia cường & Tối ưu giao diện cho người không chuyên
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Sau khi xoay kiểm tra mặt đối diện (mặt lòng bàn tay) của `Artec3D_Eva_Arm_arm.stl` ở bản v4.2, phát hiện 3 điểm cần hoàn thiện ngay:
+1. **Lệch vị trí vòm mở ngón cái về phía ngón tay:** Tâm vòm mở trước đó đặt tại `t_z0 + 6 mm` (`19,9 mm` từ đầu bàn tay) làm khoét hở khoảng xám giữa ngón cái và ngón trỏ. → **Giải pháp:** Dời tâm vòm mở lùi về đúng gốc ngón cái (`t_z0 - 10 mm`, `~35,9 mm`), giúp thanh ôm lòng bàn tay khép kín khít ngay sát gốc 4 ngón.
+2. **Lỗ thoáng khí sát viền cửa ngón cái:** Tự động chừa **vành nhựa đặc 100%** xung quanh vùng cửa mở ngón cái (`solid_uv_box` trong `engine/cast_template.py`), giảm từ `36 → 34 lỗ` nhưng tăng độ bền cầu nhựa quanh ngón cái khi in 3D.
+3. **Đơn giản hóa giao diện cho Bác sĩ & Kỹ thuật viên không chuyên CAD (`desktop/main_window.py`, `engine/geometry.py`):**
+   - Bước 2: Thay dropdown `Cạnh phải (+90°) / Cạnh trái (-90°)` bằng nút 1-click **`Cỡ lỗ xỏ ngón cái: Nhỏ / Vừa / Rộng`** và nút **`⇄ Đổi bên lỗ ngón cái`**.
+   - Bước 4: Đưa hộp **`Chỉnh nhanh độ ôm khít (1 lần bấm)`** (`Siết ôm 1,3 mm` / `Tiêu chuẩn 2,0 mm` / `Nới rộng 3,5 mm`) lên ngay đầu trang và việt hóa toàn bộ bảng kiểm tra an toàn sang ngôn ngữ lâm sàng dễ hiểu.
+   - Bước 5: Tách rõ **Cách 1: In 3D ngay** (`-1_print.stl`, `-2_print.stl`) và **Cách 2: Chỉnh dáng Fusion 360** (`-1.obj`, `-2.obj`).
+   - Bổ sung quy tắc bắt buộc **kiểm tra trực quan 2 mặt (mặt mu + mặt lòng xoay 180°)** trong `AGENTS.md`.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 1 test in 5.074s — OK`**.
+- **Ảnh chụp kiểm chứng 2 mặt (`docs/images/`):** Xác nhận hết hoàn toàn khoảng hở lòng bàn tay, vành quanh lỗ ngón cái đặc chắc, nút 1-click hiển thị rõ ràng.
+- **Tài liệu bàn giao nhanh:** Bổ sung [docs/CHATGPT_HANDOFF.md](docs/CHATGPT_HANDOFF.md) tóm tắt toàn bộ trạng thái dự án để đối chiếu hoặc trao đổi với chuyên gia / AI khác.
+
+---
+
 ## Mốc 16 — 15/12/2026: Nâng cấp v4.2 — Bù co T-Spline PIA, QA Gate (`qa_report.json`), Khe ghép đều theo lát cắt `z`, Xuất STL in trực tiếp & Stress Test 7 kịch bản
 
 ### 1. Bối cảnh & Quyết định kỹ thuật
