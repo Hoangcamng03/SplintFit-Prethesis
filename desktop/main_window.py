@@ -628,38 +628,43 @@ class SplintFitStudioWindow(QMainWindow):
         self.preset_groups: dict[str, QButtonGroup] = {}
         self._add_preset_card(
             lay,
-            "0. Cấu trúc nẹp (1 mảnh / 2 mảnh)",
+            "0. Kiểu nẹp (1 mảnh hay 2 mảnh)",
             "mode",
-            [("bivalve", "Nẹp 2 mảnh tháo lắp\nCó 3 dải đai cố định"), ("single", "Nẹp 1 mảnh máng hở\nDạng máng đơn")],
+            [("bivalve", "Nẹp 2 mảnh úp vào nhau\nDễ đeo tháo bằng dây dán"), ("single", "Nẹp 1 mảnh máng hở\nĐặt tay vào 1 máng")],
             "bivalve",
+            subtitle="Nẹp 2 mảnh dễ tháo lắp và ôm đều hai mặt; nẹp 1 mảnh nhẹ hơn.",
         )
         self._add_preset_card(
             lay,
-            "1. Khoảng chừa & Lớp lót (Thông số thử nghiệm)",
+            "1. Độ rộng bên trong nẹp (khe hở với da)",
             "fit",
-            [("swollen", "Rộng + lót dày\nTổng hở 3,5 mm"), ("standard", "Tiêu chuẩn\nTổng hở 2,0 mm"), ("snug", "Khít không lót\nTổng hở 1,3 mm")],
+            [("swollen", "Rộng rãi (3,5 mm)\nĐể lót mút dày / tay sưng"), ("standard", "Vừa phải (2,0 mm)\nLót được lớp vải mỏng"), ("snug", "Ôm sát (1,3 mm)\nĐeo trực tiếp, không lót")],
             "standard",
+            subtitle="Khoảng trống giữa da tay và mặt trong vỏ nhựa (càng lớn đeo càng rộng).",
         )
         self._add_preset_card(
             lay,
-            "2. Độ dày thành vật liệu (Shell thickness)",
+            "2. Độ dày vỏ nhựa (độ cứng của nẹp)",
             "rigidity",
             [("light", "Mỏng nhẹ\nDày 2,8 mm"), ("medium", "Tiêu chuẩn\nDày 3,2 mm"), ("rigid", "Dày cứng\nDày 4,0 mm")],
             "medium",
+            subtitle="Thành nhựa dày hơn thì cứng chắc hơn nhưng nặng và tốn nhựa in hơn.",
         )
         self._add_preset_card(
             lay,
-            "3. Cấu hình lỗ thông khí (Hole pitch / ratio)",
+            "3. Mật độ lỗ thoáng khí",
             "vent",
-            [("honeycomb", "Lỗ thoáng cao\nBước 20 mm • 0,58"), ("moderate", "Lỗ thoáng vừa\nBước 25 mm • 0,48"), ("solid", "Vỏ đặc kín\n0 lỗ thông khí")],
+            [("honeycomb", "Thoáng nhiều\nLỗ lớn, nhẹ tay"), ("moderate", "Thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
             "honeycomb",
+            subtitle="Nhiều lỗ giúp thoát mồ hôi tốt hơn; vỏ kín cứng nhất.",
         )
         self._add_preset_card(
             lay,
-            "4. Đường mép đầu bàn tay (chế độ cổ tay)",
+            "4. Kiểu mép đầu cổ tay (chỉ dùng khi không bọc bàn tay)",
             "notch",
-            [("wide", "Khoét rộng\nSâu 22 mm"), ("mild", "Khoét nhẹ\nSâu 14 mm"), ("straight", "Cắt thẳng\n0 mm (Tốt cho Form)")],
+            [("wide", "Khoét cong sâu\nDễ gập cổ tay"), ("mild", "Khoét cong nhẹ\nVừa phải"), ("straight", "Cắt thẳng\nGọn mép, dễ sửa CAD")],
             "wide",
+            subtitle="Quyết định đường cắt ở đầu phía bàn tay khi tắt chế độ bọc lòng bàn tay.",
         )
 
         self.clinical_summary = QLabel("")
@@ -675,56 +680,58 @@ class SplintFitStudioWindow(QMainWindow):
         adv_toggle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         lay.addWidget(adv_toggle)
 
-        adv_frame, adv_v = _make_card()
-        form = QFormLayout()
-        form.setSpacing(7)
+        adv_frame, adv_v = _make_card("Tinh chỉnh chi tiết bằng số (có giải thích kèm theo)")
+
+        def _add_explained(label_txt: str, widget: QWidget, hint_txt: str):
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 2, 0, 0)
+            lbl = QLabel(label_txt)
+            lbl.setStyleSheet("font-weight: 600; font-size: 12px; background: transparent;")
+            row.addWidget(lbl, 1)
+            row.addWidget(widget)
+            adv_v.addLayout(row)
+            if hint_txt:
+                h_lbl = QLabel(hint_txt)
+                h_lbl.setProperty("class", "muted")
+                h_lbl.setStyleSheet("font-size: 11px; color: #64748B; margin-bottom: 4px; background: transparent;")
+                h_lbl.setWordWrap(True)
+                adv_v.addWidget(h_lbl)
 
         self.sp_mode = QComboBox()
         self.sp_mode.addItem("Nẹp 2 mảnh tháo lắp", "bivalve")
         self.sp_mode.addItem("Nẹp 1 mảnh máng hở", "single")
         self.sp_mode.currentIndexChanged.connect(self._update_clinical_summary)
-        form.addRow("Cấu trúc nẹp:", self.sp_mode)
+        _add_explained("Kiểu nẹp:", self.sp_mode, "Chọn 2 mảnh úp vào nhau hoặc 1 mảnh máng hở.")
 
         self.sp_clearance = self._dspin(0.5, 6.0, 1.5, 0.25, " mm")
-        self.sp_clearance.setToolTip("Skin clearance: Khoảng chừa hình học giữa da và mặt trong nẹp (chưa tính lớp lót).")
         self.sp_padding = self._dspin(0.0, 5.0, 0.5, 0.25, " mm")
-        self.sp_padding.setToolTip("Padding thickness: Không gian cộng thêm cho lớp mút đệm dự kiến.")
         self.sp_thickness = self._dspin(2.0, 6.0, 3.2, 0.2, " mm")
-        self.sp_thickness.setToolTip("Shell thickness: Độ dày thành vật liệu của vỏ nẹp STL.")
         self.sp_flare = self._dspin(0.0, 3.5, 1.4, 0.2, " mm")
-        self.sp_flare.setToolTip("Rim flare: Mức loe ra ngoài ở 2 đầu mép nẹp giúp giảm cấn da.")
         self.sp_seam = self._dspin(2.0, 12.0, 4.0, 0.5, " mm")
-        self.sp_seam.setToolTip("Seam gap: Khe hở vật lý giữa hai mảnh nẹp dọc trục cẳng tay.")
-        self.sp_vent = QCheckBox("Bật lỗ thoáng khí lưới tổ ong so le")
+        self.sp_vent = QCheckBox("Bật đục lỗ thoáng khí tổ ong")
         self.sp_vent.setChecked(True)
         self.sp_pitch = self._dspin(16.0, 38.0, 20.0, 1.0, " mm")
-        self.sp_pitch.setToolTip("Hole pitch: Khoảng cách tâm-tới-tâm giữa các lỗ thông khí.")
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
-        self.sp_ratio.setToolTip("Hole ratio: Tỉ lệ đường kính lỗ trong mỗi ô lưới thiết kế.")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
         self.sp_thumb_h = self._dspin(24.0, 72.0, 36.0, 2.0, " mm")
-        self.sp_thumb_h.setToolTip("Thumb opening height: Chiều cao dọc trục của vùng mở dành cho ngón cái.")
         self.sp_thumb_deg = self._dspin(10.0, 56.0, 28.0, 2.0, "°")
-        self.sp_thumb_deg.setToolTip("Thumb opening depth: Góc mở rộng về mỗi mảnh tại cửa ngón cái.")
         self.sp_thumb_dist = self._dspin(12.0, 75.0, 36.0, 2.0, " mm")
-        self.sp_thumb_dist.setToolTip("Khoảng cách từ mép đầu bàn tay đến tâm lỗ ngón cái.")
 
-        form.addRow("Khoảng hở thoáng da:", self.sp_clearance)
-        form.addRow("Độ dày lớp lót mút:", self.sp_padding)
-        form.addRow("Độ dày thành nhựa:", self.sp_thickness)
-        form.addRow("Độ loe nhẹ mép 2 đầu:", self.sp_flare)
-        form.addRow("Khe hở tách 2 mảnh:", self.sp_seam)
-        form.addRow(self.sp_vent)
-        form.addRow("Khoảng cách tâm lỗ:", self.sp_pitch)
-        form.addRow("Độ mở lỗ trên ô:", self.sp_ratio)
-        form.addRow("Độ sâu đường mở bàn tay:", self.sp_notch_depth)
-        form.addRow("Hướng xoay góc mở (°):", self.sp_notch_angle)
-        form.addRow("Chiều cao cửa ngón cái:", self.sp_thumb_h)
-        form.addRow("Độ mở cửa ngón cái (°):", self.sp_thumb_deg)
-        form.addRow("Tâm cửa cách đầu bàn tay:", self.sp_thumb_dist)
+        _add_explained("Khoảng hở trực tiếp với da:", self.sp_clearance, "Khe trống giữa da và mặt trong vỏ nhựa (chưa tính lớp lót).")
+        _add_explained("Cộng thêm cho lớp lót mút:", self.sp_padding, "Đặt 0 mm nếu đeo trực tiếp; tăng lên 0,5–1,5 mm nếu có lót mút/vải.")
+        _add_explained("Độ dày vỏ nhựa (khi in 3D):", self.sp_thickness, "Thành nhựa dày hơn thì cứng hơn nhưng nặng hơn (thường 2,8–4,0 mm).")
+        _add_explained("Độ loe mép 2 đầu:", self.sp_flare, "Uốn loe nhẹ mép trên & dưới ra ngoài giúp mép nhựa không cấn vào da.")
+        _add_explained("Khe hở giữa 2 mảnh:", self.sp_seam, "Khoảng hở dọc hai bên giữa mảnh trên và mảnh dưới để siết dây đai.")
+        adv_v.addWidget(self.sp_vent)
+        _add_explained("Khoảng cách giữa các lỗ:", self.sp_pitch, "Số càng nhỏ → càng nhiều lỗ; số càng lớn → lỗ càng thưa.")
+        _add_explained("Độ lớn của lỗ (0,25–0,65):", self.sp_ratio, "Tỉ lệ đường kính lỗ trong mỗi ô (0,58 là thoáng đẹp; nhỏ hơn thì đặc hơn).")
+        _add_explained("Độ sâu vết khoét cổ tay:", self.sp_notch_depth, "Chỉ áp dụng cho nẹp cổ tay (không bọc bàn tay); 0 mm là cắt thẳng.")
+        _add_explained("Góc xoay vết khoét cổ tay:", self.sp_notch_angle, "Xoay vị trí vết khoét quanh cổ tay (mặc định 0°).")
+        _add_explained("Chiều cao lỗ xỏ ngón cái:", self.sp_thumb_h, "Độ dài dọc theo tay của lỗ ngón cái (tăng nếu bị cấn gốc ngón cái).")
+        _add_explained("Độ mở rộng lỗ ngón cái:", self.sp_thumb_deg, "Góc mở sang 2 mảnh — tăng lên nếu lỗ xỏ ngón cái bị chật.")
+        _add_explained("Vị trí lỗ ngón cái (từ đầu tay):", self.sp_thumb_dist, "Khoảng cách từ mép đầu bàn tay lùi xuống cổ tay (tăng để dịch xuống cổ tay).")
 
-        adv_v.addLayout(form)
         adv_frame.hide()
         lay.addWidget(adv_frame)
 
@@ -748,8 +755,14 @@ class SplintFitStudioWindow(QMainWindow):
         w.valueChanged.connect(self._update_clinical_summary)
         return w
 
-    def _add_preset_card(self, parent_lay: QVBoxLayout, title: str, group_key: str, items: list[tuple[str, str]], default_val: str):
+    def _add_preset_card(self, parent_lay: QVBoxLayout, title: str, group_key: str, items: list[tuple[str, str]], default_val: str, subtitle: str = ""):
         card, cl = _make_card(title)
+        if subtitle:
+            sub = QLabel(subtitle)
+            sub.setProperty("class", "muted")
+            sub.setStyleSheet("font-size: 11px; color: #64748B; background: transparent;")
+            sub.setWordWrap(True)
+            cl.addWidget(sub)
         row = QHBoxLayout()
         row.setSpacing(6)
         grp = QButtonGroup(self)
