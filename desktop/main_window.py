@@ -88,8 +88,8 @@ CLINICAL_PRESETS = {
         "snug": {"clearance": 1.3, "padding": 0.0},
     },
     "rigidity": {
-        "light": {"thickness": 2.8},
-        "medium": {"thickness": 3.2},
+        "light": {"thickness": 3.0},
+        "medium": {"thickness": 3.5},
         "rigid": {"thickness": 4.0},
     },
     "vent": {
@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.5)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.6)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.5 • Research Prototype")
+        b = QLabel("Desktop v4.6 • Research Prototype")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -319,7 +319,7 @@ class SplintFitStudioWindow(QMainWindow):
         self.chk_shell = QCheckBox("Vỏ nẹp 3D")
         self.chk_shell.setChecked(True)
         self.chk_straps = QCheckBox("Dây đai 3D")
-        self.chk_straps.setChecked(True)
+        self.chk_straps.setChecked(False)
         self.chk_quad = QCheckBox("Lưới Quad")
         self.chk_heatmap = QCheckBox("Mặt trong")
 
@@ -646,11 +646,11 @@ class SplintFitStudioWindow(QMainWindow):
         )
         self._add_preset_card(
             lay,
-            "2. Độ dày vỏ nhựa (độ cứng của nẹp)",
+            "2. Độ dày vỏ nhựa (theo chuẩn in 3D nẹp cổ tay 3,0–4,0 mm)",
             "rigidity",
-            [("light", "Mỏng nhẹ\nDày 2,8 mm"), ("medium", "Tiêu chuẩn\nDày 3,2 mm"), ("rigid", "Dày cứng\nDày 4,0 mm")],
+            [("light", "Nhẹ (tối thiểu)\nDày 3,0 mm"), ("medium", "Tiêu chuẩn\nDày 3,5 mm"), ("rigid", "Tăng cứng\nDày 4,0 mm")],
             "medium",
-            subtitle="Thành nhựa dày hơn thì cứng chắc hơn nhưng nặng và tốn nhựa in hơn.",
+            subtitle="Khuyến nghị in FDM (PLA/PETG) từ 3,0–4,0 mm để đủ cứng cố định và không vỡ lớp quanh lỗ thoáng.",
         )
         self._add_preset_card(
             lay,
@@ -723,8 +723,8 @@ class SplintFitStudioWindow(QMainWindow):
 
         self.sp_clearance = self._dspin(0.5, 6.0, 1.5, 0.25, " mm")
         self.sp_padding = self._dspin(0.0, 5.0, 0.5, 0.25, " mm")
-        self.sp_thickness = self._dspin(2.0, 6.0, 3.2, 0.2, " mm")
-        self.sp_flare = self._dspin(0.0, 3.5, 1.4, 0.2, " mm")
+        self.sp_thickness = self._dspin(3.0, 5.5, 3.5, 0.1, " mm")
+        self.sp_flare = self._dspin(0.0, 3.5, 1.6, 0.2, " mm")
         self.sp_seam = self._dspin(2.0, 12.0, 4.0, 0.5, " mm")
         self.sp_vent = QCheckBox("Bật đục lỗ thoáng khí tổ ong")
         self.sp_vent.setChecked(True)

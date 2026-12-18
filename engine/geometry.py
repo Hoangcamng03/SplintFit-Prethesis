@@ -19,7 +19,7 @@ class Parameters:
     opening_rotation_deg: float = 0.0
     clearance_mm: float = 1.5
     padding_mm: float = 0.0
-    thickness_mm: float = 3.0
+    thickness_mm: float = 3.5
     target_triangles: int = 1800
     max_sampled_deviation_mm: float = 0.5
     flip_normals: bool = False
@@ -905,6 +905,15 @@ def attach_measurements(result, mesh, p):
             'span_mm': round(mesh_span, 1),
             'threshold': '80..950 mm',
             'passed': scale_ok,
+        },
+        {
+            'id': 'wall_thickness_clinical',
+            'tier': 'advisory_stl',
+            'applies_to': ['STL'],
+            'name': f'Độ dày thành nẹp chuẩn nghiên cứu (3,0–5,0 mm: {p.thickness_mm:.1f} mm)',
+            'value_mm': round(float(p.thickness_mm), 2),
+            'threshold': '3.0..5.0 mm',
+            'passed': 3.0 <= float(p.thickness_mm) <= 5.0,
         },
         {
             'id': 'stl_inner_clearance_min',

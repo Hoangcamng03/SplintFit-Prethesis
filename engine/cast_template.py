@@ -18,6 +18,8 @@ def validate_cast_parameters(p):
         raise ValueError('Tùy chọn cửa ngón cái phải là đúng/sai.')
     if hasattr(p, 'thumb_side') and p.thumb_side not in ('plus', 'minus'):
         raise ValueError('Phía cửa ngón cái phải là plus hoặc minus.')
+    if getattr(p, 'ventilation', True) and getattr(p, 'thickness_mm', 3.5) < 3.0:
+        raise ValueError('Độ dày vỏ nẹp có lỗ thoáng phải từ 3,0 mm trở lên để đảm bảo độ cứng cơ bản.')
     ranges = {
         'hole_pitch_mm': (15, 45),
         'hole_ratio': (0.2, 0.68),
@@ -227,9 +229,9 @@ class ScanFit:
                         r_bridge = (1.0 - alpha) * r_lo + alpha * r_hi
                         # Only trim far-outward thumb-protrusion spikes; keep generous clearance (+3 mm) over thumb base
                         self.radii[k] = (1.0 - sec_w) * self.radii[k] + sec_w * np.minimum(self.radii[k], r_bridge + 3.0)
-            # Gentle longitudinal smoothing for a clean wrist-to-palm transition
+            # Strictly outer-envelope smoothing: NEVER shrink inward into wrist/styloid/palm skin!
             smooth_r = gaussian_filter1d(self.radii, sigma=1.4, axis=0, mode='nearest')
-            self.radii = 0.65 * smooth_r + 0.35 * np.maximum(self.radii, smooth_r)
+            self.radii = np.maximum(self.radii, smooth_r)
         self.interp = RegularGridInterpolator((zs, self.theta), self.radii, bounds_error=True)
         self.radius_min = float(self.radii.min())
         self.radius_median = float(np.median(self.radii))
@@ -510,13 +512,18 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         raw, normals = fit.points_normals(theta, z)
         offsets = np.full(len(raw), p.clearance_mm + p.padding_mm)
 
-        # Gentle proximal & distal rim flare (~14 mm band) + outward thumb-arch lip flare so rims never dig into thumb skin
+        # Gentle proximal & distal rim flare (~15 mm band) + wrist styloid comfort cushion (+0.7 mm)
+        # + outward thumb-arch lip flare so rims NEVER pinch or dig into wrist/thumb skin
         if rim_flare_mm > 0:
             v = uv[:, 1]
-            band = min(0.14, 15.0 / max(length, 40.0))
+            band = min(0.15, 16.0 / max(length, 40.0))
             prox_flare = np.maximum(0.0, 1.0 - v / band) ** 2
             dist_flare = np.maximum(0.0, 1.0 - (1.0 - v) / band) ** 2
             offsets += rim_flare_mm * (prox_flare + dist_flare)
+        # Anatomical wrist-zone comfort relief (+0.7 mm Gaussian cushion around radial/ulnar styloid & wrist crease)
+        z_wrist_est = (fit.end - 44.0) if thumb_opening else (fit.end - 18.0)
+        wrist_relief = 0.7 * np.exp(-((z - z_wrist_est) / 22.0) ** 2)
+        offsets += wrist_relief
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
             half_h = max(10.0, 0.5 * thumb_height_mm)
             arch_z = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / (half_h + 4.0)) ** 2) ** 2
@@ -565,6 +572,21 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         slot_v_ratio=slot_v_ratio,
     )
     raw, points, normals, offsets = map_uv(uv)
+    # Exact per-vertex skin-clearance floor: push outward any wrist/forearm vertex below p.clearance_mm
+    d_real = distances(points, mesh)
+    min_floor = float(p.clearance_mm)
+    if thumb_opening:
+        carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
+        half_h = max(10.0, 0.5 * thumb_height_mm)
+        v_cut = (thumb_center_z - half_h - 10.0 - fit.start) / max(length, 1.0)
+        on_thumb = (uv[:, 0] >= 0.50) if carve_high else (uv[:, 0] <= 0.50)
+        enforce_mask = ~((uv[:, 1] >= v_cut) & on_thumb)
+    else:
+        enforce_mask = np.ones(len(points), dtype=bool)
+    deficit = np.where(enforce_mask & (d_real < min_floor), (min_floor - d_real) + 0.15, 0.0)
+    if np.any(deficit > 0.0):
+        points = points + normals * deficit[:, None]
+        offsets = offsets + deficit
     inner = _poly(points, q).triangulate()
     inner.point_data['offset_normal'] = normals
     inner.point_data['nominal_clearance_mm'] = offsets

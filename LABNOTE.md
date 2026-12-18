@@ -9,6 +9,42 @@
 
 ---
 
+## Mốc 20 — 18/12/2026: Tối ưu thoải mái cổ tay (`Exact Skin-Clearance Floor` + `Wrist Relief`), Độ dày chuẩn lâm sàng `3,0–4,0 mm`, Ẩn dây đai 3D mặc định & Benchmark 6 dáng tay (`Desktop v4.6`)
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Tiếp thu 5 yêu cầu hoàn thiện trực tiếp từ người dùng nhằm nâng độ thoải mái tiếp xúc da, chuẩn hóa thông số kỹ thuật theo tài liệu lâm sàng và kiểm chứng ổn định đa hình dạng:
+1. **Ẩn mô phỏng dây đai 3D mặc định (`desktop/main_window.py`):**
+   - Đặt `chk_straps = False` theo mặc định để khung nhìn 3D giữ dáng nẹp gọn thoáng, dễ quan sát trực tiếp vùng tiếp xúc cổ tay và lỗ ngón cái; các khe luồn dây đai trên STL vẫn được giữ đầy đủ và người dùng vẫn có thể bật `Dây đai 3D` khi cần trình diễn.
+2. **Chống cấn thịt / cứa da vùng cổ tay & mặt trong (`engine/cast_template.py`):**
+   - Khôi phục ràng buộc **bao ngoài dương** (`radii = max(raw, smooth)`) khi làm mượt dọc trục để tuyệt đối không làm co bề mặt nẹp lấn vào da tại vùng cong cổ tay–mỏm trâm quay/trụ.
+   - Bổ sung **đệm thoải mái vùng cổ tay (`Wrist Comfort Relief`)** tăng `+0,7 mm` theo phân bố Gauss quanh vùng cổ tay/mỏm trâm và tăng mặc định loe mép chống cứa `rim_flare_mm` từ `1,4 mm → 1,6 mm`.
+   - Áp dụng **sàn khoảng chừa chính xác theo từng đỉnh (`Exact Per-Vertex Skin-Clearance Floor`)**: đo khoảng cách thực `d_real` từ từng đỉnh mặt trong tới bề mặt scan và đẩy ra ngoài bất kỳ đỉnh nào thấp hơn `clearance_mm` (`+0,15 mm` biên an toàn), loại bỏ hoàn toàn tình trạng phạm thịt cục bộ.
+3. **Chuẩn hóa độ dày thành nẹp theo quy chuẩn lâm sàng in 3D FDM (`engine/geometry.py`, `engine/cast_template.py`, `desktop/main_window.py`):**
+   - Nâng độ dày mặc định từ `3,0 mm → 3,5 mm` (mức an toàn trong dải `3,0–4,0 mm` cho nẹp cổ tay in 3D có lỗ thoáng); các nút cài sẵn độ cứng chuyển sang **`Nhẹ (3,0 mm)` / `Tiêu chuẩn (3,5 mm)` / `Tăng cứng (4,0 mm)`**.
+   - Siết kiểm tra thông số trong `validate_cast_parameters(p)` (chặn độ dày `< 3,0 mm` khi bật lỗ thoáng) và bổ sung tiêu chí `wall_thickness_clinical` (`3,0–5,0 mm`) vào QA Gate.
+4. **Rà soát toàn bộ thông số & Kiểm thử đa hình dạng (`tests/multi_hand_benchmark.py`, `docs/MULTI_HAND_BENCHMARK.md`):**
+   - Xây dựng và chạy bộ kiểm thử không chạm (zero-click auto-import) trên **6 mô hình tay/cẳng tay khác nhau (7 ca kiểm thử)**: tay phải đầy đủ (`Artec3D_Eva_Arm_arm.stl`), tay trái đầy đủ (`Hand and Forearm - Full.stl`), chỉ cẳng tay (`Printables_JustForearm.stl`), tay ngắn từ máy quét thật sai đơn vị `cm` (`Revopoint_MIRACO_HandWrist.obj` ở cả tỷ lệ gốc `1.0` và quy đổi `cm→mm`), cùng 2 mẫu kiểm chuẩn tổng hợp.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 25.649s — OK`** (toàn bộ luồng nạp scan, dựng nẹp, QA Gate, xuất 7 file STL/OBJ/JSON đều đạt).
+- **Multi-Hand Benchmark (`docs/MULTI_HAND_BENCHMARK.md`):**
+  - `Artec3D_Eva_Arm_arm.stl` (Tay phải đầy đủ): `PASS_WITH_WARNINGS (15,21s)` | `Tay phải` | `len = 248,0 mm` | `PIA min = 1,384 mm` (tăng mạnh so với `0,78 mm` trước đó) | `Quad AR = 3,437` | `3,5 mm, 34 lỗ`.
+  - `Hand and Forearm - Full.stl` (Tay trái đầy đủ): `PASS_WITH_WARNINGS (16,46s)` | `Tay trái` | `len = 277,0 mm` | `PIA min = 1,928 mm` (đạt chuẩn `≥ 1,5 mm`) | `Quad AR = 3,546` | `3,5 mm, 40 lỗ`.
+  - `Printables_JustForearm.stl` (Cẳng tay–cổ tay): **`PASS (5,35s)`** | `len = 136,0 mm` | `STL min = 1,75 mm` | `PIA min = 1,967 mm` | `Quad AR = 2,001`.
+  - `Revopoint_MIRACO_HandWrist.obj`: Tự động **chặn đúng (`BLOCKED/REJECTED`)** khi giữ nguyên đơn vị `cm` (`15,8 mm`), và dựng thành công khi quy đổi `×10` sang `mm` (`158 mm`, `Tay phải`, `PIA min = 1,302 mm`).
+  - `synthetic_hand_envelope_mm.stl` & `synthetic_forearm_mm.obj`: đều **`PASS`** (`PIA min = 1,943–1,947 mm`, `Quad AR = 1,419–1,531`).
+- **Kiểm chứng trực quan 2 mặt (`docs/images/v43_step2_dorsal.png`, `v43_step2_palmar.png`, `v43_step4_qa_1click.png`, `v43_step5_export_2path.png`):** Khung 3D gọn sạch không vướng dây đai mặc định, mép cổ tay và lỗ ngón cái thoáng mượt không phạm da, `Độ hở mặt trong: 2,0–4,6 mm`, thanh công cụ đáy không còn bị cắt chữ.
+
+### 3. Nghi vấn / Rủi ro đang mở
+- Ở chế độ có lỗ xỏ ngón cái (v4.0), chỉ số `STL min` đo bằng khoảng cách tới toàn bộ lưới scan (bao gồm thân ngón cái chui qua lỗ oval) có thể hiện gần `0,01–0,09 mm` tại viền lỗ, trong khi vùng cẳng tay–cổ tay–lòng bàn tay đã được khóa sàn `≥ 1,5 mm` (`PIA min = 1,38–1,93 mm`).
+- Các thông số `3,5 mm`, `Wrist Relief +0,7 mm`, `rim_flare 1,6 mm` đã được kiểm chứng về mặt hình học trên 6 dáng tay nhưng vẫn cần **in thử vật lý và đánh giá độ vừa/độ bền cơ học** trước khi dùng lâm sàng.
+
+### 4. Bước tiếp theo cần làm ngay
+- In thử mẫu nẹp từ cặp STL xuất ra (`3,5 mm`) để đo kiểm sai số vật lý so với bản thiết kế và đánh giá cảm giác đeo thực tế tại cổ tay & gốc ngón cái.
+- Nhập cặp OBJ All-Quad vào Autodesk Fusion 360 Form (T-Spline) để đo trực tiếp độ lệch sau chuyển đổi và hoàn thiện bảng số liệu cho báo cáo Pre-thesis.
+
+---
+
 ## Mốc 19 — 18/12/2026: Tích hợp Hệ thống dây đai cố định (`Closure System`, 2–4 dây Velcro 3D), Tự nhận diện Tay phải/Tay trái & Chuẩn hóa mốc giải phẫu (`Desktop v4.5`)
 
 ### 1. Bối cảnh & Quyết định kỹ thuật
