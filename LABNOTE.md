@@ -20,6 +20,7 @@ Lấy cảm hứng từ cấu trúc nẹp 2 mảnh lưới mở thương mại *
 2. **Vòng cổ tay–bàn tay đặc gia cường (`Solid Wrist–Palm Stabilization Cuff`) & Cửa ngón cái gọn `18°`:**
    - Khi kiểm ảnh 2 mặt, phát hiện 2 lỗ bị kéo dẹt ở vùng vát chéo mu bàn tay → khóa trọn vùng cổ tay–bàn tay trên khớp cổ tay thành **vòng cổ tay đặc gia cường liền lạc**, vừa xóa sạch lỗ biến dạng vừa tối đa hóa độ cứng chống uốn cổ tay.
    - Sửa lỗi reset `_reset_safe_sliders()` để giữ đúng cửa mở ngón cái gọn **`18°` mỗi mảnh / `30 mm`** ngay khi tự động nạp scan.
+   - Thu hẹp vùng lọc gai gốc ngón cái trong `ScanFit` từ `±48°` về đúng trong lòng cửa mở (`thumb_depth_deg - 2°`) và bật khóa sàn khoảng chừa `enforce_mask` trên toàn bộ gốc ngón cái để triệt tiêu hoàn toàn điểm lấn da tại gốc ngón cái.
 3. **Giao diện mặc định `Desktop v4.8` (`desktop/main_window.py`):**
    - Đặt **`Lưới mở ActivArmor (16,5 mm / 0,68)`** làm mặc định ở Bước 3, giữ nguyên các lựa chọn `Thoáng vừa` & `Vỏ kín`, đồng thời giữ file `.obj` cho Fusion 360 Form **100% All-Quad trơn không lỗ**.
 

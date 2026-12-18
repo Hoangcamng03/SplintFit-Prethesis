@@ -225,7 +225,8 @@ class ScanFit:
                 if idx_hi > idx_lo + 1:
                     thumb_th = (np.pi / 2.0) if str(getattr(p, 'thumb_side', 'plus')) == 'plus' else (-np.pi / 2.0)
                     dth = np.abs((self.theta - thumb_th + np.pi) % (2.0 * np.pi) - np.pi)
-                    sec_w = np.maximum(0.0, np.cos(np.minimum(dth / np.deg2rad(48.0), 1.0) * (np.pi / 2.0))) ** 2
+                    trim_deg = max(8.0, float(getattr(p, 'thumb_depth_deg', 18.0)) - 2.0)
+                    sec_w = np.maximum(0.0, np.cos(np.minimum(dth / np.deg2rad(trim_deg), 1.0) * (np.pi / 2.0))) ** 2
                     r_lo = self.radii[idx_lo]
                     r_hi = self.radii[idx_hi]
                     for k in range(idx_lo + 1, idx_hi):
@@ -620,15 +621,15 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         solid_v_band=solid_v_band,
     )
     raw, points, normals, offsets = map_uv(uv)
-    # Exact per-vertex skin-clearance floor: push outward any wrist/forearm vertex below p.clearance_mm
+    # Exact per-vertex skin-clearance floor: push outward ANY vertex below p.clearance_mm
+    # (only skip the narrow detached-thumb rim edge above thumb center so it doesn't jump onto the detached thumb)
     d_real = distances(points, mesh)
     min_floor = float(p.clearance_mm)
     if thumb_opening:
         carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
-        half_h = max(10.0, 0.5 * thumb_height_mm)
-        v_cut = (thumb_center_z - half_h - 10.0 - fit.start) / max(length, 1.0)
-        on_thumb = (uv[:, 0] >= 0.50) if carve_high else (uv[:, 0] <= 0.50)
-        enforce_mask = ~((uv[:, 1] >= v_cut) & on_thumb)
+        v_cut_hi = (thumb_center_z - fit.start) / max(length, 1.0)
+        u_dist = (1.0 - uv[:, 0]) if carve_high else uv[:, 0]
+        enforce_mask = ~((uv[:, 1] >= v_cut_hi) & (u_dist < 0.08))
     else:
         enforce_mask = np.ones(len(points), dtype=bool)
     deficit = np.where(enforce_mask & (d_real < min_floor), (min_floor - d_real) + 0.15, 0.0)
