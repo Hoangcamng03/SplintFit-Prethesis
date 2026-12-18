@@ -1531,9 +1531,9 @@ class SplintFitStudioWindow(QMainWindow):
                 if np.linalg.norm(x) > 1e-4:
                     sep_dir = x / np.linalg.norm(x)
 
-            # High-contrast clinical CAD palette (deep Cobalt Blue & deep Forest Emerald vs warm light skin — zero purple)
-            colors = ["#1D4ED8", "#047857"]
-            quad_colors = ["#F59E0B", "#EF4444"]
+            # Commercial medical-orthosis palette (ActivArmor-style Matte Carbon Charcoal & Matte Titanium Slate)
+            colors = ["#1E293B", "#64748B"]
+            quad_colors = ["#F59E0B", "#0EA5E9"]
             shell_opacity = 0.44 if self.chk_xray.isChecked() else 1.0
             for idx, piece in enumerate(pieces):
                 shift = sep_dir * (explode if idx == 0 else -explode) if len(pieces) > 1 else np.zeros(3)

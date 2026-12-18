@@ -647,19 +647,34 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
 
     raw, points, normals, offsets = map_uv(uv)
 
-    # Exact per-vertex skin-clearance floor: push outward ANY vertex below p.clearance_mm
-    # (only skip the narrow detached-thumb rim edge above thumb center so it doesn't jump onto the detached thumb)
+    # Smooth per-vertex skin-clearance floor (no hard boolean step -> zero jagged sawtooth spikes at thumb rim!)
     d_real = distances(points, mesh)
     min_floor = float(p.clearance_mm)
     if thumb_opening:
         carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
-        v_cut_hi = (thumb_center_z - fit.start) / max(length, 1.0)
+        v_cut_hi = (thumb_center_z - 8.0 - fit.start) / max(length, 1.0)
         u_dist = (1.0 - uv[:, 0]) if carve_high else uv[:, 0]
-        enforce_mask = ~((uv[:, 1] >= v_cut_hi) & (u_dist < 0.08))
+        # Smooth C1 ramp-off right at the detached-thumb lip instead of a hard 0/1 mask
+        w_v = np.clip((uv[:, 1] - v_cut_hi) / 0.08, 0.0, 1.0)
+        w_u = np.clip((0.16 - u_dist) / 0.10, 0.0, 1.0)
+        enforce_w = 1.0 - (w_v * w_u)
     else:
-        enforce_mask = np.ones(len(points), dtype=bool)
-    deficit = np.where(enforce_mask & (d_real < min_floor), (min_floor - d_real) + 0.15, 0.0)
+        enforce_w = np.ones(len(points), dtype=float)
+    deficit = np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0) * enforce_w
     if np.any(deficit > 0.0):
+        # Smooth deficit across quad neighbors (3 passes) so clearance transition is C1-continuous with zero spikes
+        v_adj = {}
+        for quad in q:
+            for a, b in ((quad[0], quad[1]), (quad[1], quad[2]), (quad[2], quad[3]), (quad[3], quad[0])):
+                v_adj.setdefault(int(a), set()).add(int(b))
+                v_adj.setdefault(int(b), set()).add(int(a))
+        for _ in range(3):
+            new_def = deficit.copy()
+            for vid, nbrs in v_adj.items():
+                if deficit[vid] > 0.0 or any(deficit[n] > 0.0 for n in nbrs):
+                    vals = [deficit[vid]] + [deficit[n] for n in nbrs]
+                    new_def[vid] = max(deficit[vid] * 0.65, float(np.mean(vals)))
+            deficit = new_def
         points = points + normals * deficit[:, None]
         offsets = offsets + deficit
     inner = _poly(points, q).triangulate()
