@@ -1531,9 +1531,9 @@ class SplintFitStudioWindow(QMainWindow):
                 if np.linalg.norm(x) > 1e-4:
                     sep_dir = x / np.linalg.norm(x)
 
-            # High-contrast clinical CAD palette (deep Cobalt Blue & deep Royal Violet vs bright warm skin)
-            colors = ["#1D4ED8", "#6D28D9"]
-            quad_colors = ["#F59E0B", "#10B981"]
+            # High-contrast clinical CAD palette (deep Cobalt Blue & deep Forest Emerald vs warm light skin — zero purple)
+            colors = ["#1D4ED8", "#047857"]
+            quad_colors = ["#F59E0B", "#EF4444"]
             shell_opacity = 0.44 if self.chk_xray.isChecked() else 1.0
             for idx, piece in enumerate(pieces):
                 shift = sep_dir * (explode if idx == 0 else -explode) if len(pieces) > 1 else np.zeros(3)
@@ -1624,11 +1624,44 @@ class SplintFitStudioWindow(QMainWindow):
             )
 
         if reset_cam:
-            self.plotter.reset_camera()
+            self._set_camera("fit")
+            return
         self.plotter.render()
 
     def _set_camera(self, view: str):
         if self.offscreen:
+            return
+        if self.safe_frame is not None and self.active_display is not None:
+            z = np.asarray(self.safe_frame["axis_z"], dtype=float)
+            z = z / max(float(np.linalg.norm(z)), 1e-9)
+            x = np.asarray(self.safe_frame["axis_x"], dtype=float)
+            if self.landmarks["proximal"] and self.landmarks["distal"] and self.landmarks["side"]:
+                mid = 0.5 * (np.asarray(self.landmarks["proximal"], dtype=float) + np.asarray(self.landmarks["distal"], dtype=float))
+                v_f = np.asarray(self.landmarks["side"], dtype=float) - mid
+                v_f = v_f - z * float(v_f @ z)
+                if np.linalg.norm(v_f) > 1e-4:
+                    x = v_f / float(np.linalg.norm(v_f))
+            x = x - z * float(x @ z)
+            x = x / max(float(np.linalg.norm(x)), 1e-9)
+            y = np.cross(z, x)
+            center = np.asarray(self.active_display.center, dtype=float)
+            dist = max(320.0, float(self.active_display.length) * 1.95)
+            if view in ("fit", "front"):
+                self.plotter.camera.focal_point = tuple(center)
+                self.plotter.camera.position = tuple(center + x * dist)
+                self.plotter.camera.up = tuple(z)
+                self.plotter.reset_camera_clipping_range()
+            elif view == "side":
+                self.plotter.camera.focal_point = tuple(center)
+                self.plotter.camera.position = tuple(center + y * dist)
+                self.plotter.camera.up = tuple(z)
+                self.plotter.reset_camera_clipping_range()
+            elif view == "top":
+                self.plotter.camera.focal_point = tuple(center)
+                self.plotter.camera.position = tuple(center + z * dist)
+                self.plotter.camera.up = tuple(x)
+                self.plotter.reset_camera_clipping_range()
+            self.plotter.render()
             return
         if view == "fit":
             self.plotter.reset_camera()
