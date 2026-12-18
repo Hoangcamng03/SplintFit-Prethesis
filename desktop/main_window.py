@@ -1531,8 +1531,9 @@ class SplintFitStudioWindow(QMainWindow):
                 if np.linalg.norm(x) > 1e-4:
                     sep_dir = x / np.linalg.norm(x)
 
-            colors = ["#0D9488", "#0284C7"]
-            quad_colors = ["#F59E0B", "#7C3AED"]
+            # High-contrast clinical CAD palette (deep Cobalt Blue & deep Royal Violet vs bright warm skin)
+            colors = ["#1D4ED8", "#6D28D9"]
+            quad_colors = ["#F59E0B", "#10B981"]
             shell_opacity = 0.44 if self.chk_xray.isChecked() else 1.0
             for idx, piece in enumerate(pieces):
                 shift = sep_dir * (explode if idx == 0 else -explode) if len(pieces) > 1 else np.zeros(3)
@@ -1569,12 +1570,12 @@ class SplintFitStudioWindow(QMainWindow):
         if self.active_display is not None and self.chk_scan.isChecked():
             self.plotter.add_mesh(
                 self.active_display,
-                color="#E5C2A3",
+                color="#F5D0B5",
                 opacity=self.sl_opacity.value() / 100.0,
                 smooth_shading=True,
-                ambient=0.28,
-                diffuse=0.72,
-                specular=0.12,
+                ambient=0.30,
+                diffuse=0.70,
+                specular=0.10,
             )
 
         if self.active_boundaries is not None and self.active_boundaries.n_cells > 0 and self.chk_boundaries.isChecked():

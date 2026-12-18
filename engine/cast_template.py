@@ -528,17 +528,17 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             low_arr = np.full(len(uv), low, dtype=float)
             high_arr = np.full(len(uv), high, dtype=float)
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
-            # Smooth C2 closed-oval thumb window strictly below the 1st web-space bridge (fit.end - 6 mm)
-            # so Piece 1 and Piece 2 meet flush across the web space separated ONLY by seam_gap_mm (one unified splint sliced in half)
-            z_top_lim = fit.end - 6.0
+            # Smooth C2 closed-oval thumb window below a sturdy, blunt 1st web-space bridge (fit.end - 12 mm)
+            # so there is NEVER a thin sharp beak/tab that could lacerate web-space skin
+            z_top_lim = fit.end - 12.0
             z_lo_lim = max(fit.start + 12.0, thumb_center_z - max(14.0, 0.5 * thumb_height_mm + 2.0))
-            z_hi_lim = min(z_top_lim, thumb_center_z + max(14.0, 0.5 * thumb_height_mm + 2.0))
-            if z_hi_lim > z_lo_lim + 6.0:
+            z_hi_lim = min(z_top_lim, max(z_lo_lim + 16.0, thumb_center_z + max(12.0, 0.5 * thumb_height_mm)))
+            if z_hi_lim > z_lo_lim + 8.0:
                 z_mid_arch = 0.5 * (z_lo_lim + z_hi_lim)
                 half_h = 0.5 * (z_hi_lim - z_lo_lim)
                 t_arch = np.clip((z_base - z_mid_arch) / half_h, -1.0, 1.0)
-                # C2 smooth raised-cosine bell (zero slope at both ends -> zero sharp corners, seamless join at bridge)
-                arch = (0.5 * (1.0 + np.cos(np.pi * t_arch))) ** 1.35
+                # C2 smooth raised-cosine bell (zero slope at both ends -> smooth blunt transition)
+                arch = (0.5 * (1.0 + np.cos(np.pi * t_arch))) ** 1.5
                 carve = arch * thumb_depth_rad
                 carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
                 if carve_high:
@@ -629,7 +629,24 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         slot_v_ratio=slot_v_ratio,
         solid_v_band=solid_v_band,
     )
+    # Smooth outer perimeter corners in 2D UV space BEFORE map_uv() (zero inward radial shrinkage on curved arm!)
+    is_perim = (uv[:, 0] < 1e-6) | (uv[:, 0] > 1.0 - 1e-6) | (uv[:, 1] < 1e-6) | (uv[:, 1] > 1.0 - 1e-6)
+    perim_adj = {}
+    for quad in q:
+        for a, b in ((quad[0], quad[1]), (quad[1], quad[2]), (quad[2], quad[3]), (quad[3], quad[0])):
+            if is_perim[a] and is_perim[b]:
+                perim_adj.setdefault(int(a), []).append(int(b))
+                perim_adj.setdefault(int(b), []).append(int(a))
+    perim_neighbors = {k: list(dict.fromkeys(v)) for k, v in perim_adj.items()}
+    for _ in range(4):
+        new_uv = uv.copy()
+        for vid, nbrs in perim_neighbors.items():
+            if len(nbrs) == 2:
+                new_uv[vid] = 0.5 * uv[vid] + 0.25 * (uv[nbrs[0]] + uv[nbrs[1]])
+        uv = new_uv
+
     raw, points, normals, offsets = map_uv(uv)
+
     # Exact per-vertex skin-clearance floor: push outward ANY vertex below p.clearance_mm
     # (only skip the narrow detached-thumb rim edge above thumb center so it doesn't jump onto the detached thumb)
     d_real = distances(points, mesh)

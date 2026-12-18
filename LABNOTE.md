@@ -23,7 +23,7 @@ Lấy cảm hứng từ cấu trúc nẹp 2 mảnh lưới mở thương mại *
    - Thu hẹp vùng lọc gai gốc ngón cái trong `ScanFit` từ `±48°` về đúng trong lòng cửa mở (`thumb_depth_deg - 2°`) và bật khóa sàn khoảng chừa `enforce_mask` trên toàn bộ gốc ngón cái để triệt tiêu hoàn toàn điểm lấn da tại gốc ngón cái.
 3. **Giao diện mặc định `Desktop v4.8` (`desktop/main_window.py`):**
    - Đặt **`Lưới mở ActivArmor (16,5 mm / 0,68)`** làm mặc định ở Bước 3, giữ nguyên các lựa chọn `Thoáng vừa` & `Vỏ kín`, đồng thời giữ file `.obj` cho Fusion 360 Form **100% All-Quad trơn không lỗ**.
-   - Bo tròn đường cong cửa ngón cái bằng hàm cosin C² khép kín nằm trọn dưới cầu kẽ ngón cái (`fit.end - 6 mm`) để 2 mảnh kẹp lại liền mạch thành **một chiếc nẹp cắt làm đôi** (không hở lệch ở mép trên); đổi hiển thị chi quét sang **đặc 100% (Z-buffer chính xác)** kèm nút **`Vỏ mờ` (X-Ray)** để nhìn rõ tức thì bất kỳ điểm va chạm da nào.
+   - Bo tròn toàn bộ góc chu vi ngoài trong **không gian tham số 2D `(u, v)`** (4 vòng Laplacian fillet trước khi chiếu mặt offset — bo tù mọi góc nhọn kẽ ngón cái/mép nẹp mà không gây co bán kính vào da) kết hợp cầu kẽ ngón cái bản chắc `12 mm`; đổi bảng màu tương phản lâm sàng (**Xanh Cobalt `#1D4ED8` + Tím đậm `#6D28D9`** trên chi quét **da sáng ấm `#F5D0B5` đặc 100%**) kèm nút **`Vỏ mờ` (X-Ray)**.
 
 ### 2. Trạng thái & Kết quả kiểm chứng
 - **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 44.580s — OK`** (vỏ lưới mở đạt 100% kín `watertight`, `0` cạnh non-manifold, `0` tam giác suy biến, `1` thành phần liên thông).
