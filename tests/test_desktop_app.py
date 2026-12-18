@@ -97,6 +97,20 @@ class TestSplintFitDesktopApp(unittest.TestCase):
             holes_doc = json.loads((out_dir / "holes_spec.json").read_text(encoding="utf-8"))
             self.assertTrue(holes_doc["canonical_z_aligned"])
             self.assertGreater(len(holes_doc["holes"]), 10)
+            self.assertIsNotNone(holes_doc.get("closure_system"))
+            self.assertEqual(holes_doc["closure_system"]["strap_count"], 3)
+            self.assertEqual(holes_doc["closure_system"]["strap_width_mm"], 20.0)
+            self.assertFalse(holes_doc["closure_system"]["inward_protrusions"])
+            self.assertEqual(len(win.build_result.get("strap_meshes") or []), 3)
+
+            # Verify 4-strap / 25 mm closure preset changes strap count & width cleanly
+            win._apply_preset("straps", "4")
+            win._apply_preset("strap_w", "25")
+            self.assertTrue(win.run_build(stay_on_step=True))
+            self.assertEqual(len(win.build_result.get("strap_meshes") or []), 4)
+            self.assertEqual(win.build_result["closure_system"]["strap_width_mm"], 25.0)
+            win._apply_preset("straps", "3")
+            win._apply_preset("strap_w", "20")
 
             # Optional full export regression check
             win.chk_export_full.setChecked(True)

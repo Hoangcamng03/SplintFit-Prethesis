@@ -52,6 +52,9 @@ class Parameters:
     thumb_height_mm: float = 34.0
     thumb_depth_deg: float = 34.0
     thumb_center_from_distal_mm: float = 28.0
+    strap_count: int = 3
+    strap_width_mm: float = 20.0
+    closure_type: str = 'velcro_slots'
 
 
 def triangles(mesh):
@@ -831,6 +834,8 @@ def build(mesh,p,progress=None):
         result={'inner':inner,'shell':shell,'patch':patch,
                 'normals':np.asarray(inner.point_data['offset_normal']).copy(),'quad':None,
                 'holes_spec':all_holes,
+                'closure_system':first.get('closure_system'),
+                'strap_meshes':first.get('strap_meshes') or [],
                 'frame_info':first.get('frame_info'),
                 'report':report,'status':'ready','export_ready':True,
                 'form_available':report['form_available'],'pieces':[first,second]}
@@ -983,6 +988,7 @@ def attach_measurements(result, mesh, p):
         'checks': qa_checks,
         'pia_compensation': pia,
         'seam_gap_measured': sg,
+        'closure_system': result.get('closure_system'),
         'quad_aspect_ratio': {
             'max': ar_max,
             'mean': float(result['report'].get('quad_aspect_ratio_mean', 0.0)),

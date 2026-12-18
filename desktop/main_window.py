@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.4)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.5)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.4 • Research Prototype")
+        b = QLabel("Desktop v4.5 • Research Prototype")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -318,10 +318,12 @@ class SplintFitStudioWindow(QMainWindow):
         self.chk_boundaries.setChecked(True)
         self.chk_shell = QCheckBox("Vỏ nẹp 3D")
         self.chk_shell.setChecked(True)
-        self.chk_quad = QCheckBox("Lưới Quad (Fusion Form)")
-        self.chk_heatmap = QCheckBox("Độ thoáng mặt trong")
+        self.chk_straps = QCheckBox("Dây đai 3D")
+        self.chk_straps.setChecked(True)
+        self.chk_quad = QCheckBox("Lưới Quad")
+        self.chk_heatmap = QCheckBox("Mặt trong")
 
-        for chk in (self.chk_scan, self.chk_boundaries, self.chk_shell, self.chk_quad, self.chk_heatmap):
+        for chk in (self.chk_scan, self.chk_boundaries, self.chk_shell, self.chk_straps, self.chk_quad, self.chk_heatmap):
             chk.toggled.connect(self._render_scene)
             lh.addWidget(chk)
 
@@ -504,12 +506,12 @@ class SplintFitStudioWindow(QMainWindow):
         self._step_header(
             lay,
             "BƯỚC 2 / 5",
-            "Chỉnh vùng đặt nẹp (Tự khóa vùng an toàn)",
-            "Hệ thống tự nhận diện đoạn cẳng tay–cổ tay hợp lệ. Kéo 3 thanh trượt để chỉnh trực tiếp trên 3D — không lo đặt sai gây lỗi.",
+            "Xác nhận vùng thiết kế đề xuất",
+            "Hệ thống đề xuất mốc đầu gần (khuỷu), mốc cổ tay và đầu xa (bàn tay). Bạn có thể kéo 3 thanh trượt để chỉnh trực tiếp trên 3D.",
         )
 
         c1, l1 = _make_card("Chỉnh trực tiếp trên mô hình 3D")
-        self.safe_zone_pill = QLabel("✓ Vùng an toàn tự động: —")
+        self.safe_zone_pill = QLabel("✓ Vùng thiết kế đề xuất: —")
         self.safe_zone_pill.setProperty("class", "metricPill")
         l1.addWidget(self.safe_zone_pill)
 
@@ -666,6 +668,22 @@ class SplintFitStudioWindow(QMainWindow):
             "wide",
             subtitle="Quyết định đường cắt ở đầu phía bàn tay khi tắt chế độ bọc lòng bàn tay.",
         )
+        self._add_preset_card(
+            lay,
+            "5. Hệ thống dây đai cố định (Velcro ngoài vỏ)",
+            "straps",
+            [("2", "2 dây đai\nNhẹ, ít thao tác"), ("3", "3 dây đai (Chuẩn)\nKhuyên dùng"), ("4", "4 dây đai\nTăng giữ 2 mảnh")],
+            "3",
+            subtitle="Số dải nhựa đặc + khe luồn dây Velcro (mặc định 3 dây rộng 20 mm, không nhô vào da).",
+        )
+        self._add_preset_card(
+            lay,
+            "6. Chiều rộng dây Velcro",
+            "strap_w",
+            [("15", "15 mm\nDây mảnh"), ("20", "20 mm\nTiêu chuẩn"), ("25", "25 mm\nDây bản lớn")],
+            "20",
+            subtitle="Tự động điều chỉnh khe luồn dây (cộng dung sai 2 mm để luồn dây dễ sau khi in 3D).",
+        )
 
         self.clinical_summary = QLabel("")
         self.clinical_summary.setProperty("class", "metricPill")
@@ -717,6 +735,13 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_thumb_h = self._dspin(24.0, 72.0, 34.0, 2.0, " mm")
         self.sp_thumb_deg = self._dspin(10.0, 56.0, 34.0, 2.0, "°")
         self.sp_thumb_dist = self._dspin(10.0, 75.0, 28.0, 2.0, " mm")
+        self.sp_strap_count = QComboBox()
+        self.sp_strap_count.addItem("2 dây đai", 2)
+        self.sp_strap_count.addItem("3 dây đai (Mặc định)", 3)
+        self.sp_strap_count.addItem("4 dây đai", 4)
+        self.sp_strap_count.setCurrentIndex(1)
+        self.sp_strap_count.currentIndexChanged.connect(self._update_clinical_summary)
+        self.sp_strap_width = self._dspin(12.0, 30.0, 20.0, 1.0, " mm")
 
         _add_explained("Khoảng hở trực tiếp với da:", self.sp_clearance, "Khe trống giữa da và mặt trong vỏ nhựa (chưa tính lớp lót).")
         _add_explained("Cộng thêm cho lớp lót mút:", self.sp_padding, "Đặt 0 mm nếu đeo trực tiếp; tăng lên 0,5–1,5 mm nếu có lót mút/vải.")
@@ -731,6 +756,8 @@ class SplintFitStudioWindow(QMainWindow):
         _add_explained("Chiều cao lỗ xỏ ngón cái:", self.sp_thumb_h, "Độ dài dọc theo tay của lỗ ngón cái (tăng nếu bị cấn gốc ngón cái).")
         _add_explained("Độ mở rộng lỗ ngón cái:", self.sp_thumb_deg, "Góc mở sang 2 mảnh — tăng lên nếu lỗ xỏ ngón cái bị chật.")
         _add_explained("Vị trí lỗ ngón cái (từ đầu tay):", self.sp_thumb_dist, "Khoảng cách từ mép đầu bàn tay lùi xuống cổ tay (tăng để dịch xuống cổ tay).")
+        _add_explained("Số dây đai Velcro:", self.sp_strap_count, "Tạo dải nhựa đặc & khe luồn dây ở ngoài vỏ (không cắt lỗ thoáng vào vùng dây).")
+        _add_explained("Chiều rộng dây Velcro:", self.sp_strap_width, "Bề rộng dây đai dự kiến (15 / 20 / 25 mm) để tính khe luồn dây.")
 
         adv_frame.hide()
         lay.addWidget(adv_frame)
@@ -970,6 +997,16 @@ class SplintFitStudioWindow(QMainWindow):
                 self.sp_mode.setCurrentIndex(idx)
             self._update_clinical_summary()
             return
+        if group_key == "straps":
+            idx = self.sp_strap_count.findData(int(val))
+            if idx >= 0:
+                self.sp_strap_count.setCurrentIndex(idx)
+            self._update_clinical_summary()
+            return
+        if group_key == "strap_w":
+            self.sp_strap_width.setValue(float(val))
+            self._update_clinical_summary()
+            return
         cfg = CLINICAL_PRESETS.get(group_key, {}).get(val)
         if not cfg:
             return
@@ -1193,10 +1230,10 @@ class SplintFitStudioWindow(QMainWindow):
             self.sl_ang.setValue(0)
         self._syncing_sliders = False
         if use_palm and sf.get("thumb_detected"):
-            self.safe_zone_pill.setText(f"✓ Tự nhận diện ngón cái & căn đúng cửa mở: dài {span} mm")
+            self.safe_zone_pill.setText(f"✓ Vị trí cửa mở đề xuất (vùng dài {span} mm)")
         else:
-            mode_txt = "vùng bàn tay (có cửa ngón cái)" if use_palm else "vùng cẳng tay–cổ tay"
-            self.safe_zone_pill.setText(f"✓ Tự động khóa {mode_txt}: dài tối đa {span} mm")
+            mode_txt = "cổ tay–bàn tay" if use_palm else "cẳng tay–cổ tay"
+            self.safe_zone_pill.setText(f"✓ Vùng thiết kế đề xuất ({mode_txt}): dài tối đa {span} mm")
         self._sync_landmarks_from_sliders()
 
     def _sync_landmarks_from_sliders(self, changed: str | None = None):
@@ -1240,7 +1277,8 @@ class SplintFitStudioWindow(QMainWindow):
         self.lbl_prox_val.setText(f"+{p_rel} mm")
         self.lbl_dist_val.setText(f"{d_rel} mm")
         self.lbl_ang_val.setText(f"{self.sl_ang.value()}°")
-        self.span_live_pill.setText(f"Chiều dài nẹp đang chọn: {d_rel - p_rel:.0f} mm")
+        scan_span = self.st_span.text() or "—"
+        self.span_live_pill.setText(f"Chiều dài nẹp: {d_rel - p_rel:.0f} mm  (Scan gốc: {scan_span})")
         self._render_scene()
 
     def current_parameters(self) -> Parameters:
@@ -1267,6 +1305,8 @@ class SplintFitStudioWindow(QMainWindow):
             thumb_height_mm=float(self.sp_thumb_h.value()),
             thumb_depth_deg=float(self.sp_thumb_deg.value()),
             thumb_center_from_distal_mm=float(self.sp_thumb_dist.value()),
+            strap_count=int(self.sp_strap_count.currentData() or 3),
+            strap_width_mm=float(self.sp_strap_width.value()),
             max_sampled_deviation_mm=14.0 if use_thumb else 1.5,
             auto_orient_open_normals=True,
         )
@@ -1415,9 +1455,10 @@ class SplintFitStudioWindow(QMainWindow):
                 (target_dir / "holes_spec.json").write_text(
                     json.dumps(
                         {
-                            "schema": "splintfit.holes-spec.v1",
+                            "schema": "splintfit.holes-spec.v2",
                             "units": "mm",
                             "canonical_z_aligned": bool(use_z),
+                            "closure_system": self.build_result.get("closure_system"),
                             "holes": holes_list,
                         },
                         ensure_ascii=False,
@@ -1493,6 +1534,11 @@ class SplintFitStudioWindow(QMainWindow):
                         inn.translate(shift, inplace=True)
                     self.plotter.add_mesh(inn, scalars="nominal_clearance_mm", cmap="turbo", show_scalar_bar=False)
 
+            # Render external 3D Velcro straps when enabled (hidden while exploded so inner face is unobstructed)
+            if self.chk_straps.isChecked() and explode == 0:
+                for sm in self.build_result.get("strap_meshes") or []:
+                    self.plotter.add_mesh(sm, color="#334155", opacity=0.88, smooth_shading=True)
+
         if self.active_display is not None and self.chk_scan.isChecked():
             self.plotter.add_mesh(
                 self.active_display,
@@ -1521,7 +1567,15 @@ class SplintFitStudioWindow(QMainWindow):
                 self.plotter.add_mesh(pv.Sphere(radius=5.2, center=a), color="#2563EB")
                 self.plotter.add_mesh(pv.Sphere(radius=5.2, center=b), color="#EA580C")
                 label_pts.extend([a.tolist(), b.tolist()])
-                label_txts.extend(["1. Elbow", "2. Wrist"])
+                label_txts.extend(["1. Proximal", "2. Distal"])
+                # In Wrist-Hand mode, also display the anatomical Wrist landmark separately from Distal palm rim
+                if self.chk_thumb_mode.isChecked() and self.safe_frame:
+                    o_sf = np.asarray(self.safe_frame["origin"], dtype=float)
+                    z_sf = np.asarray(self.safe_frame["axis_z"], dtype=float)
+                    w_pt = o_sf + z_sf * float(self.safe_frame["safe_max_mm"])
+                    self.plotter.add_mesh(_ring_polydata(w_pt, z_sf, r_ring * 0.96), color="#8B5CF6", line_width=2.5)
+                    label_pts.append(w_pt.tolist())
+                    label_txts.append("Wrist")
         if self.landmarks["side"]:
             s_pt = np.asarray(self.landmarks["side"], dtype=float)
             self.plotter.add_mesh(pv.Sphere(radius=5.5, center=s_pt), color="#9333EA")

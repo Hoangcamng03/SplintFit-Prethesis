@@ -9,6 +9,26 @@
 
 ---
 
+## Mốc 19 — 18/12/2026: Tích hợp Hệ thống dây đai cố định (`Closure System`, 2–4 dây Velcro 3D), Tự nhận diện Tay phải/Tay trái & Chuẩn hóa mốc giải phẫu (`Desktop v4.5`)
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Tham chiếu nguyên tắc bất động của **AO Foundation**, cấu trúc nẹp hai mảnh **ActivArmor** và quy trình ba dây đai trong nghiên cứu **Servi et al. (2024)** (*Annals of 3D Printed Medicine*):
+1. **Hệ thống dây đai cố định (`Closure System` — Phương án A cho Pre-thesis):**
+   - Bổ sung cấu hình **Số dây đai Velcro (`2 / 3 / 4 dây`, mặc định `3 dây`)** và **Chiều rộng dây (`15 / 20 / 25 mm`, mặc định `20 mm`)** trong `engine/geometry.py`, `engine/cast_template.py` và Bước 3 `desktop/main_window.py`.
+   - Tự động tạo dải nhựa đặc gia cường + khe luồn dây chuẩn kích thước (cộng dung sai `2 mm`), bảo đảm lỗ thông khí không cắt ngang vùng dây đai, không có chi tiết nhô vào mặt trong tiếp xúc da (`inward_protrusions = False`), và tự động hạ dây cổ tay xuống dưới cửa mở ngón cái.
+   - Hiển thị trực quan **3 dây đai Velcro 3D (`Dây đai 3D`)** ôm ngoài 2 mảnh nẹp trên khung 3D và lưu đầy đủ `closure_system` vào `holes_spec.json` & `qa_report.json` để dễ tái tạo sau khi chỉnh trên Fusion 360.
+2. **Hoàn thiện giải phẫu bàn tay & Tự nhận diện Tay phải / Tay trái:**
+   - Tự động nhận diện `Tay phải` / `Tay trái` theo quy tắc bàn tay phải 3D (xác minh đúng 100% trên cả `Artec3D_Eva_Arm_arm.stl` → `Tay phải` và `Hand and Forearm - Full.stl` → `Tay trái`).
+   - Vát chéo sinh lý `12 mm` phía ngón út né toàn bộ khớp 4 ngón, khép kín cầu nhựa ~11 mm tại kẽ ngón cái–ngón trỏ và loe viền lỗ ngón cái `+2,2 mm` ra ngoài.
+3. **Chuẩn hóa mốc giải phẫu & thuật ngữ nghiên cứu:**
+   - Đổi nhãn 3D sang **`1. Proximal`**, **`Wrist`** (vòng tím riêng tại cổ tay giải phẫu), **`2. Distal`**; đổi thuật ngữ sang *"Vùng thiết kế đề xuất"* / *"Vị trí cửa mở đề xuất"* và hiển thị song song chiều dài nẹp vs. chiều dài scan gốc.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 10.670s — OK`** (đã kiểm thử cả chuyển đổi 3 dây/20 mm ↔ 4 dây/25 mm, xuất `closure_system` trong `holes_spec.json` và `inward_protrusions = False`).
+- **Kiểm chứng trực quan 2 mặt + dây đai 3D (`docs/images/`):** Xác nhận 3 dây Velcro ôm ngoài gọn tại `[44,6; 124,0; 188,5] mm`, 3 mốc giải phẫu rõ ràng, nhận diện đúng `Tay phải`.
+
+---
+
 ## Mốc 18 — 18/12/2026: Hoàn thiện toàn bộ hạng mục P0 Pre-thesis (`Desktop v4.4`) — Sửa Quad AR bằng Arc-Length, QA Gate 2 tầng (STL vs OBJ), Cảnh báo sai đơn vị & Đồng bộ tài liệu
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

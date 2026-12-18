@@ -28,6 +28,8 @@ def validate_cast_parameters(p):
         'thumb_height_mm': (20, 75),
         'thumb_depth_deg': (10, 58),
         'thumb_center_from_distal_mm': (10, 85),
+        'strap_count': (2, 4),
+        'strap_width_mm': (12, 30),
     }
     for key, (lo, hi) in ranges.items():
         if not hasattr(p, key):
@@ -308,7 +310,14 @@ def _poly(points, quads):
     return pv.PolyData(points, np.column_stack((np.full(len(quads), 4), quads)).ravel())
 
 
-def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None):
+STRAP_FRACTIONS = {
+    2: (0.22, 0.78),
+    3: (0.18, 0.50, 0.78),
+    4: (0.15, 0.37, 0.59, 0.80),
+}
+
+
+def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, strap_fractions=(0.18, 0.50, 0.78), slot_v_ratio=0.62):
     """Conforming 16-edge quad tiles with brick-staggered honeycomb-like through-holes.
 
     Uses uniformly spaced boundary nodes [-1, -0.5, 0, +0.5, +1] along every tile edge
@@ -375,7 +384,7 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None):
         cu, cv = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
         return (solid_uv_box[0] <= cu <= solid_uv_box[1]) and (solid_uv_box[2] <= cv <= solid_uv_box[3])
 
-    bands = {int(round((rows - 1) * f)) for f in (0.20, 0.50, 0.80)}
+    bands = {int(round((rows - 1) * f)) for f in strap_fractions}
 
     for row in range(rows):
         v0 = row / rows
@@ -405,7 +414,7 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None):
                 is_slot = is_band and col in (0, cols - 1) and (not is_rim) and (not protected)
                 is_vent = ventilation and (not is_band) and (not is_rim) and 0 < col < cols - 1 and (not protected)
                 if is_slot:
-                    add_hole_tile(u0, u1, v0, v1, (0.30, 0.62), is_slot=True)
+                    add_hole_tile(u0, u1, v0, v1, (0.30, float(np.clip(slot_v_ratio, 0.42, 0.76))), is_slot=True)
                 elif is_vent:
                     add_hole_tile(u0, u1, v0, v1, (ratio, min(0.70, ratio * 1.08)), is_slot=False)
                 else:
@@ -527,6 +536,16 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         return raw, raw + normals * offsets[:, None], normals, offsets
 
     emit(45, 'Đang tạo lưới thoáng tổ ong so le, khe đai và mặt nền Fusion Form…')
+    strap_count = int(getattr(p, 'strap_count', 3))
+    strap_width_mm = float(getattr(p, 'strap_width_mm', 20.0))
+    strap_fracs = STRAP_FRACTIONS.get(strap_count, STRAP_FRACTIONS[3])
+    # Keep wrist-most strap below the thumb arch in Wrist-Hand mode so it never blocks the thumb opening
+    if thumb_opening:
+        max_strap_frac = min(0.76, max(0.55, (thumb_center_z - max(12.0, 0.5 * thumb_height_mm) - 8.0 - fit.start) / max(length, 1.0)))
+        strap_fracs = tuple(round(min(f, max_strap_frac - 0.02 * (len(strap_fracs) - 1 - i)), 3) for i, f in enumerate(strap_fracs))
+    tile_h = length / max(rows, 1)
+    slot_v_ratio = float(np.clip((strap_width_mm + 2.0) / max(tile_h, 12.0), 0.45, 0.76))
+
     solid_uv_box = None
     if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
         # Keep a reinforced solid plastic rim around the thumb opening (no weak vent holes near the arch)
@@ -535,7 +554,16 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         v_lo = max(0.0, (thumb_center_z - half_h - 10.0 - fit.start) / max(length, 1.0))
         v_hi = min(1.0, (thumb_center_z + half_h + 10.0 - fit.start) / max(length, 1.0))
         solid_uv_box = (0.58, 1.0, v_lo, v_hi) if carve_high else (0.0, 0.42, v_lo, v_hi)
-    uv, q, holes, slots = _tiles(cols, rows, p.ventilation, p.hole_ratio, staggered=True, solid_uv_box=solid_uv_box)
+    uv, q, holes, slots = _tiles(
+        cols,
+        rows,
+        p.ventilation,
+        p.hole_ratio,
+        staggered=True,
+        solid_uv_box=solid_uv_box,
+        strap_fractions=strap_fracs,
+        slot_v_ratio=slot_v_ratio,
+    )
     raw, points, normals, offsets = map_uv(uv)
     inner = _poly(points, q).triangulate()
     inner.point_data['offset_normal'] = normals
@@ -696,6 +724,37 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             'Xuất sẵn STL vỏ kín có độ dày in 3D trực tiếp và lưới nền All-Quad không lỗ (đã bù PIA) cho Autodesk Fusion 360 Form.',
         ],
     }
+    # Build external 3D Velcro strap preview bands (piece 1 computes full circumferential routing outside both shells)
+    strap_meshes = []
+    strap_positions_mm = []
+    if not opposite:
+        outer_offset = float(p.clearance_mm + p.padding_mm + p.thickness_mm + 1.2)
+        n_th = 64
+        th_ring = np.linspace(-np.pi, np.pi, n_th, endpoint=False)
+        for sf_frac in strap_fracs:
+            z_c = float(fit.start + sf_frac * length)
+            z0 = max(fit.start + 2.0, z_c - 0.5 * strap_width_mm)
+            z1 = min(fit.end - 2.0, z_c + 0.5 * strap_width_mm)
+            if z1 <= z0 + 1.0:
+                continue
+            r0, n0 = fit.points_normals(th_ring, np.full(n_th, z0))
+            r1, n1 = fit.points_normals(th_ring, np.full(n_th, z1))
+            pts_band = np.vstack((r0 + n0 * outer_offset, r1 + n1 * outer_offset))
+            q_band = np.array([[i, (i + 1) % n_th, n_th + (i + 1) % n_th, n_th + i] for i in range(n_th)])
+            strap_meshes.append(_poly(pts_band, q_band).triangulate())
+            strap_positions_mm.append(round(z_c - fit.start, 1))
+
+    closure_system = {
+        'type': str(getattr(p, 'closure_type', 'velcro_slots')),
+        'strap_count': strap_count,
+        'strap_width_mm': strap_width_mm,
+        'slot_clearance_mm': 2.0,
+        'strap_fractions': list(strap_fracs),
+        'strap_positions_from_proximal_mm': strap_positions_mm,
+        'inward_protrusions': False,
+        'note': 'External Velcro strap routing with reinforced solid bands; prototype engineering parameters only.',
+    }
+
     return {
         'inner': inner,
         'shell': shell,
@@ -704,6 +763,8 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         'quad': (simple_points, simple_q),
         'perforated_quad': (points, q),
         'holes_spec': holes_spec,
+        'closure_system': closure_system,
+        'strap_meshes': strap_meshes,
         'seam_samples': seam_samples,
         'frame_info': {
             'origin': fit.origin.tolist(),
