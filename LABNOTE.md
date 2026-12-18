@@ -9,6 +9,33 @@
 
 ---
 
+## Mốc 21 — 18/12/2026: Gia cường đặc ngang khớp cổ tay, Chuẩn hóa chỉ số lâm sàng Bước 4–5 & Bảng truy vết căn cứ khoa học (`Desktop v4.7`)
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Chuẩn hóa triệt để nguyên tắc *"mọi chi tiết và thông số trên app đều phải có lý do khoa học/lâm sàng rõ ràng"* trước buổi bảo vệ Pre-thesis:
+1. **Gia cường đặc ngang khớp cổ tay (`engine/cast_template.py`):**
+   - Bổ sung tham số `solid_v_band` (`±14 mm` quanh tâm khớp cổ tay) vào `_tiles()` để **không đục lỗ thông khí ngang vùng khớp quay–cổ tay** (vùng chịu mô-men uốn chính khi bất động), đồng thời vẫn giữ lưới nền `.obj` cho Fusion Form 100% All-Quad trơn sạch.
+2. **Tách bạch chỉ số lâm sàng (Bước 4) vs. chỉ số CAD (Bước 5) (`desktop/main_window.py`):**
+   - Đổi ô KPI thứ 2 ở Bước 4 từ `Lưới Quad (Fusion)` (không có ý nghĩa lâm sàng) sang **`Độ dày thành nẹp (3,5 mm)`**, cập nhật ô 3 thành **`Lỗ thoáng / Dây đai (28 lỗ • 3 dây 20 mm)`**.
+   - Chuyển chỉ số **`Lưới Quad (.obj cho Fusion Form): 1,216 ô tứ giác`** sang **Bước 5**, giải thích rõ chỉ file **`.obj` 100% All-Quad** mới dùng được lệnh `Convert → Quad Mesh to T-Splines` trong Fusion 360 (file `.stl` tam giác dùng in 3D trực tiếp).
+   - Đổi nhãn 3D `3. Splint Side` → **`Split Axis`** (ASCII chuẩn không rớt dấu trên VTK) và chỉ hiển thị ở Bước 2 (tự ẩn ở Bước 3–5).
+   - Bổ sung **tooltip căn cứ khoa học & lâm sàng** cho toàn bộ thông số ở Bước 3.
+3. **Bảng truy vết thiết kế 1–1 (`docs/DESIGN_RATIONALE.md`):**
+   - Lập bảng đối chiếu toàn bộ 11 thông số cốt lõi & 7 thành phần giao diện với lý do giải phẫu/cơ sinh học, trích dẫn y văn (AO Foundation, Servi et al. 2024, y văn in 3D FDM) và ghi rõ phần giả định kỹ thuật nguyên mẫu cần thử nghiệm vật lý.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 25.150s — OK`**.
+- **Multi-Hand Benchmark (`docs/MULTI_HAND_BENCHMARK.md`):** 6 mẫu / 7 ca đều hoạt động ổn định; vùng cổ tay đã chuyển sang dải nhựa đặc gia cường (`Artec Eva`: `34 → 28 lỗ`, `Hand & Forearm Full`: `40 → 32 lỗ`, `PIA min` giữ nguyên `1,384–1,967 mm`).
+- **Kiểm chứng trực quan 2 mặt (`docs/images/`):** Đã mở kiểm trực tiếp cả 4 ảnh (`v43_step2_dorsal.png`, `v43_step2_palmar.png`, `v43_step4_qa_1click.png`, `v43_step5_export_2path.png`) — xác nhận dải đặc cổ tay liền lạc cả 2 mặt mu/lòng, nhãn `Split Axis` chỉ hiện ở Bước 2, 4 ô KPI Bước 4 rõ ràng và số ô Quad `.obj` nằm đúng Bước 5.
+
+### 3. Nghi vấn / Rủi ro đang mở
+- Các con số nguyên mẫu (`3,5 mm`, `Wrist Relief +0,7 mm`, `rim_flare 1,6 mm`, dải đặc cổ tay `±14 mm`) đã được kiểm chứng hình học nhưng vẫn cần **in thử vật lý & thử nghiệm uốn/độ vừa** trước khi kết luận lâm sàng.
+
+### 4. Bước tiếp theo cần làm ngay
+- In thử mẫu nẹp từ cặp STL xuất ra (`3,5 mm`, có dải đặc cổ tay) và thực hiện kiểm thử Convert `.obj` sang T-Spline trên Autodesk Fusion 360 để hoàn thiện bảng số liệu thực nghiệm Pre-thesis.
+
+---
+
 ## Mốc 20 — 18/12/2026: Tối ưu thoải mái cổ tay (`Exact Skin-Clearance Floor` + `Wrist Relief`), Độ dày chuẩn lâm sàng `3,0–4,0 mm`, Ẩn dây đai 3D mặc định & Benchmark 6 dáng tay (`Desktop v4.6`)
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

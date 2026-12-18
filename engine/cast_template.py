@@ -319,13 +319,14 @@ STRAP_FRACTIONS = {
 }
 
 
-def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, strap_fractions=(0.18, 0.50, 0.78), slot_v_ratio=0.62):
+def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, strap_fractions=(0.18, 0.50, 0.78), slot_v_ratio=0.62, solid_v_band=None):
     """Conforming 16-edge quad tiles with brick-staggered honeycomb-like through-holes.
 
     Uses uniformly spaced boundary nodes [-1, -0.5, 0, +0.5, +1] along every tile edge
     so half-column shifted (staggered) rows share 100% identical seam vertices with
     adjacent rows — guaranteeing watertight, manifold all-quad topology.
     solid_uv_box: optional (u_min, u_max, v_min, v_max) kept 100% solid (e.g. thumb-arch rim).
+    solid_v_band: optional (v_min, v_max) kept free of ventilation holes (e.g. radiocarpal wrist bending zone).
     """
     points = []
     faces = []
@@ -386,6 +387,12 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
         cu, cv = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
         return (solid_uv_box[0] <= cu <= solid_uv_box[1]) and (solid_uv_box[2] <= cv <= solid_uv_box[3])
 
+    def in_wrist_band(v0, v1):
+        if solid_v_band is None:
+            return False
+        cv = 0.5 * (v0 + v1)
+        return solid_v_band[0] <= cv <= solid_v_band[1]
+
     bands = {int(round((rows - 1) * f)) for f in strap_fractions}
 
     for row in range(rows):
@@ -393,7 +400,8 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
         v1 = (row + 1) / rows
         is_rim = row == 0 or row == rows - 1
         is_band = row in bands
-        shift_row = staggered and (not is_rim) and (not is_band) and (row % 2 == 1) and cols >= 4
+        is_wrist_solid = in_wrist_band(v0, v1)
+        shift_row = staggered and (not is_rim) and (not is_band) and (not is_wrist_solid) and (row % 2 == 1) and cols >= 4
 
         if shift_row:
             # Left solid half-tile [0, 0.5/cols] (2 segments along u to match 0.25 step)
@@ -414,7 +422,7 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
                 u1 = (col + 1) / cols
                 protected = in_solid_box(u0, u1, v0, v1)
                 is_slot = is_band and col in (0, cols - 1) and (not is_rim) and (not protected)
-                is_vent = ventilation and (not is_band) and (not is_rim) and 0 < col < cols - 1 and (not protected)
+                is_vent = ventilation and (not is_band) and (not is_rim) and (not is_wrist_solid) and 0 < col < cols - 1 and (not protected)
                 if is_slot:
                     add_hole_tile(u0, u1, v0, v1, (0.30, float(np.clip(slot_v_ratio, 0.42, 0.76))), is_slot=True)
                 elif is_vent:
@@ -561,6 +569,12 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         v_lo = max(0.0, (thumb_center_z - half_h - 10.0 - fit.start) / max(length, 1.0))
         v_hi = min(1.0, (thumb_center_z + half_h + 10.0 - fit.start) / max(length, 1.0))
         solid_uv_box = (0.58, 1.0, v_lo, v_hi) if carve_high else (0.0, 0.42, v_lo, v_hi)
+    # Biomechanical reinforcement: keep radiocarpal wrist-joint bending zone (+/-14 mm) free of vent holes
+    z_wrist_reinf = (fit.end - 44.0) if thumb_opening else (fit.end - 18.0)
+    solid_v_band = (
+        max(0.0, (z_wrist_reinf - 14.0 - fit.start) / max(length, 1.0)),
+        min(1.0, (z_wrist_reinf + 14.0 - fit.start) / max(length, 1.0)),
+    )
     uv, q, holes, slots = _tiles(
         cols,
         rows,
@@ -570,6 +584,7 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         solid_uv_box=solid_uv_box,
         strap_fractions=strap_fracs,
         slot_v_ratio=slot_v_ratio,
+        solid_v_band=solid_v_band,
     )
     raw, points, normals, offsets = map_uv(uv)
     # Exact per-vertex skin-clearance floor: push outward any wrist/forearm vertex below p.clearance_mm

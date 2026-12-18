@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.6)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.7)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.6 • Research Prototype")
+        b = QLabel("Desktop v4.7 • Research Prototype")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -722,14 +722,22 @@ class SplintFitStudioWindow(QMainWindow):
         _add_explained("Kiểu nẹp:", self.sp_mode, "Chọn 2 mảnh úp vào nhau hoặc 1 mảnh máng hở.")
 
         self.sp_clearance = self._dspin(0.5, 6.0, 1.5, 0.25, " mm")
+        self.sp_clearance.setToolTip("Căn cứ y văn: nẹp cổ tay in 3D thường dùng khoảng chừa 1,0–3,0 mm để tránh thiếu máu mô do ép chặt mà vẫn giữ bất động.")
         self.sp_padding = self._dspin(0.0, 5.0, 0.5, 0.25, " mm")
+        self.sp_padding.setToolTip("Cộng thêm không gian cho lớp lót vải/mút (AO Foundation khuyến nghị đệm bảo vệ vùng xương nhô).")
         self.sp_thickness = self._dspin(3.0, 5.5, 3.5, 0.1, " mm")
+        self.sp_thickness.setToolTip("Căn cứ in 3D FDM: vỏ có đục lỗ thoáng cần 3,0–4,0 mm (mặc định 3,5 mm) để bù độ rỗng và dị hướng lớp in.")
         self.sp_flare = self._dspin(0.0, 3.5, 1.6, 0.2, " mm")
+        self.sp_flare.setToolTip("Nguyên tắc AO Foundation: loe mép đầu gần/xa ra ngoài giúp tránh mép nhựa cứa da khi gập khuỷu hoặc ngón tay (1,6 mm là giá trị nguyên mẫu).")
         self.sp_seam = self._dspin(2.0, 12.0, 4.0, 0.5, " mm")
-        self.sp_vent = QCheckBox("Bật đục lỗ thoáng khí tổ ong")
+        self.sp_seam.setToolTip("Khe ghép 2 mảnh (ActivArmor / Servi et al. 2024): đủ rộng để tháo lắp và siết/nới theo mức sưng mô mềm.")
+        self.sp_vent = QCheckBox("Bật đục lỗ thoáng khí tổ ong (giữ đặc ngang khớp cổ tay)")
         self.sp_vent.setChecked(True)
+        self.sp_vent.setToolTip("Lỗ 16 đỉnh bo góc so le giúp thoát mồ hôi, tránh tập trung ứng suất và giữ dải nhựa đặc gia cường ngang khớp cổ tay.")
         self.sp_pitch = self._dspin(16.0, 38.0, 20.0, 1.0, " mm")
+        self.sp_pitch.setToolTip("Khoảng cách tâm lỗ (giá trị nguyên mẫu): giữ bề rộng thanh nhựa giằng ≥ 3–4 mm và tránh lỗ quá rộng gây phù khu trú (window edema).")
         self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
+        self.sp_ratio.setToolTip("Tỷ lệ đường kính lỗ trong mỗi ô (0,25–0,65): cân bằng độ thoáng khí và độ cứng vỏ nhựa.")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
         self.sp_thumb_h = self._dspin(24.0, 72.0, 34.0, 2.0, " mm")
@@ -740,12 +748,14 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_strap_count.addItem("3 dây đai (Mặc định)", 3)
         self.sp_strap_count.addItem("4 dây đai", 4)
         self.sp_strap_count.setCurrentIndex(1)
+        self.sp_strap_count.setToolTip("Tham chiếu Servi et al. (2024, Annals of 3D Printed Medicine): nẹp 2 mảnh dùng 3 dây đai Velcro cố định dọc cẳng tay–cổ tay.")
         self.sp_strap_count.currentIndexChanged.connect(self._update_clinical_summary)
         self.sp_strap_width = self._dspin(12.0, 30.0, 20.0, 1.0, " mm")
+        self.sp_strap_width.setToolTip("Bề rộng dây Velcro danh định; khe luồn dây tự cộng dung sai +2 mm để dễ luồn sau in 3D.")
 
-        _add_explained("Khoảng hở trực tiếp với da:", self.sp_clearance, "Khe trống giữa da và mặt trong vỏ nhựa (chưa tính lớp lót).")
-        _add_explained("Cộng thêm cho lớp lót mút:", self.sp_padding, "Đặt 0 mm nếu đeo trực tiếp; tăng lên 0,5–1,5 mm nếu có lót mút/vải.")
-        _add_explained("Độ dày vỏ nhựa (khi in 3D):", self.sp_thickness, "Thành nhựa dày hơn thì cứng hơn nhưng nặng hơn (thường 2,8–4,0 mm).")
+        _add_explained("Khoảng hở trực tiếp với da:", self.sp_clearance, "Y văn nẹp in 3D dùng 1,0–3,0 mm để tránh chèn ép da mà vẫn giữ bất động.")
+        _add_explained("Cộng thêm cho lớp lót mút:", self.sp_padding, "Đặt 0 mm nếu đeo trực tiếp; tăng 0,5–1,5 mm nếu có lót vải/mút bảo vệ xương nhô.")
+        _add_explained("Độ dày vỏ nhựa (khi in 3D):", self.sp_thickness, "Chuẩn in FDM có lỗ thoáng: 3,0–4,0 mm (mặc định 3,5 mm; chặn < 3,0 mm khi đục lỗ).")
         _add_explained("Độ loe mép 2 đầu:", self.sp_flare, "Uốn loe nhẹ mép trên & dưới ra ngoài giúp mép nhựa không cấn vào da.")
         _add_explained("Khe hở giữa 2 mảnh:", self.sp_seam, "Khoảng hở dọc hai bên giữa mảnh trên và mảnh dưới để siết dây đai.")
         adv_v.addWidget(self.sp_vent)
@@ -824,8 +834,8 @@ class SplintFitStudioWindow(QMainWindow):
         grid = QGridLayout()
         grid.setSpacing(8)
         b1, self.res_len = _make_stat_box("Chiều dài nẹp")
-        b2, self.res_quads = _make_stat_box("Lưới Quad (Fusion)")
-        b3, self.res_holes = _make_stat_box("Lỗ tổ ong / Khe đai")
+        b2, self.res_thick = _make_stat_box("Độ dày thành nẹp")
+        b3, self.res_holes = _make_stat_box("Lỗ thoáng / Dây đai")
         b4, self.res_clear = _make_stat_box("Độ hở mặt trong")
         grid.addWidget(b1, 0, 0)
         grid.addWidget(b2, 0, 1)
@@ -907,14 +917,18 @@ class SplintFitStudioWindow(QMainWindow):
 
         c_files, l_files = _make_card("2 đường xuất (khác nhau về cấu trúc)")
         info = QLabel(
-            "• <b>STL in thử (A-1_print.stl, A-2_print.stl):</b> Đã có độ dày thành, lỗ thoáng & loe mép — nạp thẳng vào slicer.<br>"
-            "• <b>OBJ Fusion (A-1.obj, A-2.obj):</b> Chỉ là <b>mặt trong không lỗ, không độ dày</b> (All-Quad đã bù PIA) — tự <i>Thicken</i> trong Fusion 360.<br>"
+            "• <b>STL in thử (A-1_print.stl, A-2_print.stl):</b> Lưới tam giác đã có độ dày thành, lỗ thoáng, vùng đặc cổ tay & loe mép — nạp thẳng vào slicer (<i>không</i> convert sang Form).<br>"
+            "• <b>OBJ Fusion (A-1.obj, A-2.obj):</b> <b>Chỉ file .obj 100% All-Quad</b> mới dùng được lệnh <i>Convert → Quad Mesh to T-Splines</i> trong Fusion 360 Form (mặt trong trơn không lỗ, đã bù PIA).<br>"
             "• <b>Kiểm định:</b> <b>A_scan.stl</b>, <b>qa_report.json</b> & <b>holes_spec.json</b>."
         )
         info.setProperty("class", "muted")
         info.setTextFormat(Qt.TextFormat.RichText)
         info.setWordWrap(True)
         l_files.addWidget(info)
+
+        self.lbl_fusion_quads = QLabel("Lưới Quad (.obj cho Fusion Form): chưa tạo")
+        self.lbl_fusion_quads.setProperty("class", "metricPill")
+        l_files.addWidget(self.lbl_fusion_quads)
 
         self.chk_canonical_z = QCheckBox("Chuẩn hóa trục +Z (gốc 0,0,0 gần khuỷu)")
         self.chk_canonical_z.setChecked(True)
@@ -977,6 +991,8 @@ class SplintFitStudioWindow(QMainWindow):
             btn.setProperty("done", i < self.current_step)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
+        if self.active_mesh is not None:
+            self._render_scene()
 
     def _on_primary_action(self):
         if self.current_step == 0:
@@ -1347,9 +1363,14 @@ class SplintFitStudioWindow(QMainWindow):
 
     def _populate_inspect(self, r: dict):
         self.res_len.setText(f"{r.get('length_mm', 0):.1f} mm")
-        self.res_quads.setText(f"{r.get('quad_faces', 0):,} ô")
-        self.res_holes.setText(f"{r.get('ventilation_holes', 0)} lỗ • {r.get('strap_slots', 0)} khe")
+        thick_mm = float(self.last_params.thickness_mm) if self.last_params else 3.5
+        self.res_thick.setText(f"{thick_mm:.1f} mm")
+        sc = int(getattr(self.last_params, "strap_count", 3)) if self.last_params else 3
+        sw = float(getattr(self.last_params, "strap_width_mm", 20.0)) if self.last_params else 20.0
+        self.res_holes.setText(f"{r.get('ventilation_holes', 0)} lỗ • {sc} dây {sw:.0f} mm")
         self.res_clear.setText(f"{r.get('nominal_clearance_min_mm', 0):.1f}–{r.get('nominal_clearance_max_mm', 0):.1f} mm")
+        if hasattr(self, "lbl_fusion_quads"):
+            self.lbl_fusion_quads.setText(f"Lưới Quad (.obj cho Fusion Form): {r.get('quad_faces', 0):,} ô tứ giác")
 
         # Clear old check rows (keep cardTitle at index 0)
         while self.checks_layout.count() > 1:
@@ -1421,7 +1442,7 @@ class SplintFitStudioWindow(QMainWindow):
                     "side": self.hand_side_combo.currentText(),
                     "source_name": self.source_name,
                     "exported_at": datetime.now().isoformat(timespec="seconds"),
-                    "app": "SplintFit Studio Desktop v4.2",
+                    "app": "SplintFit Studio Desktop v4.7",
                 }
                 exported = export_bundle(target_dir, self.active_mesh, self.build_result, self.last_params, metadata)
             else:
@@ -1576,11 +1597,11 @@ class SplintFitStudioWindow(QMainWindow):
                     self.plotter.add_mesh(_ring_polydata(w_pt, z_sf, r_ring * 0.96), color="#8B5CF6", line_width=2.5)
                     label_pts.append(w_pt.tolist())
                     label_txts.append("Wrist")
-        if self.landmarks["side"]:
+        if self.landmarks["side"] and self.current_step == 1:
             s_pt = np.asarray(self.landmarks["side"], dtype=float)
-            self.plotter.add_mesh(pv.Sphere(radius=5.5, center=s_pt), color="#9333EA")
+            self.plotter.add_mesh(pv.Sphere(radius=5.0, center=s_pt), color="#9333EA")
             label_pts.append(s_pt.tolist())
-            label_txts.append("3. Splint Side")
+            label_txts.append("Split Axis")
         if label_pts:
             self.plotter.add_point_labels(
                 np.asarray(label_pts, dtype=float),
