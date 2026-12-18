@@ -220,20 +220,20 @@ class ScanFit:
             if split_indices:
                 idx_split = split_indices[0]
                 z_split = zs[idx_split]
-                idx_lo = int(np.searchsorted(zs, z_split - 34.0))
-                idx_hi = min(len(zs) - 1, int(np.searchsorted(zs, z_split + 4.0)))
+                idx_lo = int(np.searchsorted(zs, z_split - 28.0))
+                idx_hi = min(len(zs) - 1, int(np.searchsorted(zs, z_split + 3.0)))
                 if idx_hi > idx_lo + 1:
                     thumb_th = (np.pi / 2.0) if str(getattr(p, 'thumb_side', 'plus')) == 'plus' else (-np.pi / 2.0)
                     dth = np.abs((self.theta - thumb_th + np.pi) % (2.0 * np.pi) - np.pi)
-                    trim_deg = max(8.0, float(getattr(p, 'thumb_depth_deg', 18.0)) - 2.0)
+                    trim_deg = max(20.0, float(getattr(p, 'thumb_depth_deg', 18.0)) + 10.0)
                     sec_w = np.maximum(0.0, np.cos(np.minimum(dth / np.deg2rad(trim_deg), 1.0) * (np.pi / 2.0))) ** 2
                     r_lo = self.radii[idx_lo]
                     r_hi = self.radii[idx_hi]
                     for k in range(idx_lo + 1, idx_hi):
                         alpha = (zs[k] - zs[idx_lo]) / max(zs[idx_hi] - zs[idx_lo], 1e-6)
                         r_bridge = (1.0 - alpha) * r_lo + alpha * r_hi
-                        # Only trim far-outward thumb-protrusion spikes; keep generous clearance (+3 mm) over thumb base
-                        self.radii[k] = (1.0 - sec_w) * self.radii[k] + sec_w * np.minimum(self.radii[k], r_bridge + 3.0)
+                        # Smoothly cap the 22 mm thumb-shaft cliff at z_split so no razor-sharp horizontal flap forms
+                        self.radii[k] = (1.0 - sec_w) * self.radii[k] + sec_w * np.minimum(self.radii[k], r_bridge + 1.5)
             # Strictly outer-envelope smoothing: NEVER shrink inward into wrist/styloid/palm skin!
             smooth_r = gaussian_filter1d(self.radii, sigma=1.4, axis=0, mode='nearest')
             self.radii = np.maximum(self.radii, smooth_r)
@@ -530,9 +530,8 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             low_arr = np.full(len(uv), low, dtype=float)
             high_arr = np.full(len(uv), high, dtype=float)
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
-            # Smooth C2 closed-oval thumb window below a sturdy, blunt 1st web-space bridge (fit.end - 12 mm)
-            # so there is NEVER a thin sharp beak/tab that could lacerate web-space skin
-            z_top_lim = fit.end - 12.0
+            # Smooth C2 closed-oval thumb window centered where thumb emerges, closing cleanly in detached-palm zone
+            z_top_lim = fit.end - 8.0
             z_lo_lim = max(fit.start + 12.0, thumb_center_z - max(14.0, 0.5 * thumb_height_mm + 2.0))
             z_hi_lim = min(z_top_lim, max(z_lo_lim + 16.0, thumb_center_z + max(12.0, 0.5 * thumb_height_mm)))
             if z_hi_lim > z_lo_lim + 8.0:

@@ -289,10 +289,10 @@ def suggested_points(mesh):
                         thumb_side = 'minus'
                     t_z0 = min(thumb_zs)
                     t_z1 = max(thumb_zs)
-                    # Center the enclosed oval thumb hole at t_z0 - 9 mm with height 34 mm (half_h = 17 mm)
-                    # leaving a solid ~11 mm bridge in the 1st web space while clearing the full thumb width!
-                    arch_center_z = t_z0 - 9.0
-                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 24.0, 60.0)), 1)
+                    # Center the oval thumb hole right where the thumb shaft emerges (t_z0 - 2 mm)
+                    # so the arch closes cleanly above z_split in the smooth detached-palm zone (zero cliff flap!)
+                    arch_center_z = t_z0 - 2.0
+                    thumb_center_from_distal_mm = round(float(np.clip(palm_max - arch_center_z, 18.0, 56.0)), 1)
                     thumb_height_mm = 34.0
                     thumb_detected = True
                     # 3D Left/Right hand chirality detection via right-hand rule (v_radial x v_palmar) . z
