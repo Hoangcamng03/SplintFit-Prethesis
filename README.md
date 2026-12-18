@@ -1,8 +1,8 @@
-# SplintFit Studio (`v4.7`)
+# SplintFit Studio (`v4.8`)
 
-Ứng dụng máy tính Windows độc lập (**PyQt6 + PyVistaQt**, chạy 100% cục bộ offline) hỗ trợ quy trình bán tự động từ **file quét 3D cánh tay** đến **nẹp 2 mảnh có độ dày chuẩn `3,0–4,0 mm` (mặc định `3,5 mm`) in 3D trực tiếp**, có cơ chế **gia cường đặc ngang khớp cổ tay, đệm thoải mái vùng cổ tay (`Wrist Relief`) & sàn khoảng chừa chính xác từng đỉnh**, đồng thời xuất **lưới nền All-Quad (`.obj`) đã bù co smoothing PIA** cho **Autodesk Fusion 360 (Form / T-Spline)**.
+Ứng dụng máy tính Windows độc lập (**PyQt6 + PyVistaQt**, chạy 100% cục bộ offline) hỗ trợ quy trình bán tự động từ **file quét 3D cánh tay** đến **nẹp 2 mảnh lưới mở kiểu ActivArmor (độ dày chuẩn `3,0–4,0 mm`, mặc định `3,5 mm`) in 3D trực tiếp**, có cơ chế **vòng cổ tay đặc gia cường, đệm thoải mái vùng cổ tay (`Wrist Relief`) & sàn khoảng chừa chính xác từng đỉnh**, đồng thời xuất **lưới nền All-Quad (`.obj`) đã bù co smoothing PIA** cho **Autodesk Fusion 360 (Form / T-Spline)**.
 
-## Kết quả trực quan (`v4.7` trên tay thật `Artec3D_Eva_Arm_arm.stl`)
+## Kết quả trực quan (`v4.8` — Lưới mở kiểu ActivArmor trên `Artec3D_Eva_Arm_arm.stl`)
 
 | Mặt mu bàn tay (Vành lỗ ngón cái đặc chắc) | Mặt lòng bàn tay (Thanh ôm lòng kín khít) |
 | :---: | :---: |
@@ -25,7 +25,7 @@
 ```text
 SplintFit-Prethesis/
 ├── README.md                  # Trang chủ & tổng quan dự án
-├── LABNOTE.md                 # Nhật ký phát triển (Mốc 1 → Mốc 21)
+├── LABNOTE.md                 # Nhật ký phát triển (Mốc 1 → Mốc 22)
 ├── AGENTS.md                  # Quy tắc kiểm thử & giữ kho gọn sạch
 ├── START_STUDIO.bat           # Khởi chạy nhanh trên Windows
 ├── desktop/                   # Giao diện Windows gốc (PyQt6 + PyVistaQt)
@@ -37,7 +37,7 @@ SplintFit-Prethesis/
 │   ├── MULTI_HAND_BENCHMARK.md   # Báo cáo kiểm thử đa dáng tay (6 mẫu / 7 ca)
 │   ├── STRESS_TEST_REPORT.md  # Báo cáo kiểm thử độ bền 9 kịch bản
 │   ├── PRETHESIS_REPORT_OUTLINE.md # Dàn ý báo cáo Pre-thesis
-│   └── images/                # Ảnh chụp kiểm chứng bản mới nhất (v4.7)
+│   └── images/                # Ảnh chụp kiểm chứng bản mới nhất (v4.8)
 ├── sample_data/               # File quét mẫu thử nghiệm
 └── tests/                     # Unit test hồi quy & benchmark độ bền
 ```

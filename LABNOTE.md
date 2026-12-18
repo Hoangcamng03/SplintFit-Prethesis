@@ -9,6 +9,33 @@
 
 ---
 
+## Mốc 22 — 18/12/2026: Nâng cấp hình dáng lưới mở kiểu ActivArmor (`Open-Web Lattice`), Khung viền đặc gọn `8,5 mm` & Vòng cổ tay đặc gia cường (`Desktop v4.8`)
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Lấy cảm hứng từ cấu trúc nẹp 2 mảnh lưới mở thương mại **ActivArmor** nhằm tăng mạnh độ thoáng khí, giảm trọng lượng và nâng độ hoàn thiện thẩm mỹ y tế nhưng vẫn đảm bảo điều kiện bền khi in 3D FDM phòng lab:
+1. **Kiến trúc lưới mở ActivArmor-style (`engine/cast_template.py`):**
+   - Thiết kế lại `_tiles()` với **khung viền đặc gọn liên tục (`~8,5 mm`)** ở 2 đầu gần/xa và 2 đường khe tách (tích hợp khe luồn dây đai ngay trên thanh viền bên mà không cắt ngang lưới bằng dải đặc thô).
+   - Phủ toàn bộ thân cẳng tay bằng **lưới lục giác bo tròn mở thoáng so le** (`hole_pitch_mm = 16,5 mm`, `hole_ratio = 0,68`, bề rộng thanh giằng `~5,3 mm` — đạt mức `84 lỗ` đều trên mẫu tay thật `Artec Eva`).
+   - Bổ sung **ràng buộc cứng bề rộng thanh giằng FDM (`≥ 4,0 mm`)** trong `validate_cast_parameters()` để ngăn người dùng chỉnh lưới quá mảnh gây gãy lớp in.
+2. **Vòng cổ tay–bàn tay đặc gia cường (`Solid Wrist–Palm Stabilization Cuff`) & Cửa ngón cái gọn `18°`:**
+   - Khi kiểm ảnh 2 mặt, phát hiện 2 lỗ bị kéo dẹt ở vùng vát chéo mu bàn tay → khóa trọn vùng cổ tay–bàn tay trên khớp cổ tay thành **vòng cổ tay đặc gia cường liền lạc**, vừa xóa sạch lỗ biến dạng vừa tối đa hóa độ cứng chống uốn cổ tay.
+   - Sửa lỗi reset `_reset_safe_sliders()` để giữ đúng cửa mở ngón cái gọn **`18°` mỗi mảnh / `30 mm`** ngay khi tự động nạp scan.
+3. **Giao diện mặc định `Desktop v4.8` (`desktop/main_window.py`):**
+   - Đặt **`Lưới mở ActivArmor (16,5 mm / 0,68)`** làm mặc định ở Bước 3, giữ nguyên các lựa chọn `Thoáng vừa` & `Vỏ kín`, đồng thời giữ file `.obj` cho Fusion 360 Form **100% All-Quad trơn không lỗ**.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 44.580s — OK`** (vỏ lưới mở đạt 100% kín `watertight`, `0` cạnh non-manifold, `0` tam giác suy biến, `1` thành phần liên thông).
+- **Kiểm chứng trực quan 2 mặt (`docs/images/v43_step2_dorsal.png`, `v43_step2_palmar.png`, `v43_step4_qa_1click.png`, `v43_step5_export_2path.png`):** Xác nhận 84 lỗ lục giác bo tròn đều tăm tắp dọc cả mặt mu và mặt lòng cẳng tay, vòng cổ tay–bàn tay đặc liền lạc không còn lỗ kéo dẹt, cửa ngón cái `18°` ôm sát gọn gàng.
+- **Multi-Hand Benchmark (`docs/MULTI_HAND_BENCHMARK.md`):** Cập nhật đầy đủ số liệu cho 6 dáng tay / 7 ca kiểm thử trên bản `v4.8`.
+
+### 3. Nghi vấn / Rủi ro đang mở
+- Lưới mở thanh giằng `~5,3 mm` (dày `3,5 mm`) đã được kiểm chứng hình học và an toàn topo 100%, nhưng vẫn cần **in thử vật lý bằng PLA/PETG** để kiểm tra độ bền uốn thực tế và độ sạch của thanh giằng (không bị sờn nhựa gây cấn da).
+
+### 4. Bước tiếp theo cần làm ngay
+- In thử mẫu nẹp STL `v4.8` (lưới mở ActivArmor-style, dày `3,5 mm`) để đo kiểm sai số vật lý & cảm giác đeo thực tế, song song kiểm thử Convert `.obj` All-Quad trong Autodesk Fusion 360.
+
+---
+
 ## Mốc 21 — 18/12/2026: Gia cường đặc ngang khớp cổ tay, Chuẩn hóa chỉ số lâm sàng Bước 4–5 & Bảng truy vết căn cứ khoa học (`Desktop v4.7`)
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

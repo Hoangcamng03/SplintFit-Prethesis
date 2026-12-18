@@ -21,14 +21,14 @@ def validate_cast_parameters(p):
     if getattr(p, 'ventilation', True) and getattr(p, 'thickness_mm', 3.5) < 3.0:
         raise ValueError('Độ dày vỏ nẹp có lỗ thoáng phải từ 3,0 mm trở lên để đảm bảo độ cứng cơ bản.')
     ranges = {
-        'hole_pitch_mm': (15, 45),
-        'hole_ratio': (0.2, 0.68),
+        'hole_pitch_mm': (14, 45),
+        'hole_ratio': (0.2, 0.74),
         'hand_notch_depth_mm': (0, 60),
         'hand_notch_width_deg': (30, 140),
         'hand_notch_angle_deg': (-180, 180),
         'rim_flare_mm': (0, 5.0),
         'thumb_height_mm': (20, 75),
-        'thumb_depth_deg': (10, 58),
+        'thumb_depth_deg': (8, 58),
         'thumb_center_from_distal_mm': (10, 85),
         'strap_count': (2, 4),
         'strap_width_mm': (12, 30),
@@ -39,6 +39,10 @@ def validate_cast_parameters(p):
         v = getattr(p, key)
         if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, float, np.integer, np.floating)) or not np.isfinite(v) or not lo <= v <= hi:
             raise ValueError('Thông số mẫu nẹp không hợp lệ: ' + key)
+    if getattr(p, 'ventilation', True) and hasattr(p, 'hole_pitch_mm') and hasattr(p, 'hole_ratio'):
+        strut_mm = float(p.hole_pitch_mm) * (1.0 - float(p.hole_ratio))
+        if strut_mm < 4.0:
+            raise ValueError(f'Bề rộng thanh giằng lưới ({strut_mm:.1f} mm) quá mảnh cho in FDM; cần ≥ 4,0 mm.')
 
 
 def _extract_closed_loops(mesh, origin, z, x, y):
@@ -342,10 +346,9 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
         [-0.5, -1.0], [0.0, -1.0], [0.5, -1.0], [1.0, -1.0],
         [1.0, -0.5],
     ])
-    # Matching 16-point smooth rounded-hex/oval inner loop for organic medical-cast look
+    # Matching 16-point smooth elongated rounded-hex inner loop (ActivArmor-inspired open-web lattice)
     angles = np.arctan2(square[:, 1], square[:, 0])
-    # Slight superellipse/hex shaping gives sleeker struts than tiny circles
-    r_shape = 1.0 + 0.06 * np.cos(6.0 * angles)
+    r_shape = 1.0 + 0.08 * np.cos(6.0 * angles)
     hole_loop = np.column_stack((r_shape * np.cos(angles), r_shape * np.sin(angles)))
 
     def vertex(uv):
@@ -393,42 +396,71 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
         cv = 0.5 * (v0 + v1)
         return solid_v_band[0] <= cv <= solid_v_band[1]
 
-    bands = {int(round((rows - 1) * f)) for f in strap_fractions}
+    # Slim continuous perimeter frame (~8.5 mm rails & rims) + uninterrupted staggered open-web interior
+    rows = rows if (rows % 2 == 1) else (rows + 1)
+    u_b = 0.085
+    v_b = 0.036
 
+    def u_map(t):
+        return u_b + (1.0 - 2.0 * u_b) * t
+
+    def v_map(s):
+        return v_b + (1.0 - 2.0 * v_b) * s
+
+    bands = {int(round((rows - 1) * f)) for f in strap_fractions}
+    hole_scale = (ratio, min(0.76, ratio * 1.08))
+
+    # Bottom structural rim [0, v_b]
+    add_solid_rect(0.0, u_b, 0.0, v_b, nu=4, nv=2)
+    for col in range(cols):
+        add_solid_rect(u_map(col / cols), u_map((col + 1) / cols), 0.0, v_b, nu=4, nv=2)
+    add_solid_rect(1.0 - u_b, 1.0, 0.0, v_b, nu=4, nv=2)
+
+    # Interior rows + slim left/right structural seam rails (housing strap slots)
     for row in range(rows):
-        v0 = row / rows
-        v1 = (row + 1) / rows
-        is_rim = row == 0 or row == rows - 1
+        v0 = v_map(row / rows)
+        v1 = v_map((row + 1) / rows)
         is_band = row in bands
         is_wrist_solid = in_wrist_band(v0, v1)
-        shift_row = staggered and (not is_rim) and (not is_band) and (not is_wrist_solid) and (row % 2 == 1) and cols >= 4
+        shift_row = staggered and (not is_wrist_solid) and (row % 2 == 1) and cols >= 3
 
+        # Left seam rail [0, u_b]
+        if is_band and not in_solid_box(0.0, u_b, v0, v1):
+            add_hole_tile(0.0, u_b, v0, v1, (0.34, float(np.clip(slot_v_ratio, 0.42, 0.74))), is_slot=True)
+        else:
+            add_solid_rect(0.0, u_b, v0, v1, nu=4, nv=4)
+
+        # Interior open-web lattice [u_b, 1 - u_b]
         if shift_row:
-            # Left solid half-tile [0, 0.5/cols] (2 segments along u to match 0.25 step)
-            add_solid_rect(0.0, 0.5 / cols, v0, v1, nu=2, nv=4)
-            # Staggered interior full tiles [0.5 + c, 1.5 + c] / cols
+            add_solid_rect(u_map(0.0), u_map(0.5 / cols), v0, v1, nu=2, nv=4)
             for col in range(cols - 1):
-                u0 = (col + 0.5) / cols
-                u1 = (col + 1.5) / cols
+                u0 = u_map((col + 0.5) / cols)
+                u1 = u_map((col + 1.5) / cols)
                 if ventilation and not in_solid_box(u0, u1, v0, v1):
-                    add_hole_tile(u0, u1, v0, v1, (ratio, min(0.70, ratio * 1.08)), is_slot=False)
+                    add_hole_tile(u0, u1, v0, v1, hole_scale, is_slot=False)
                 else:
                     add_solid_rect(u0, u1, v0, v1, nu=4, nv=4)
-            # Right solid half-tile [(cols - 0.5)/cols, 1.0]
-            add_solid_rect((cols - 0.5) / cols, 1.0, v0, v1, nu=2, nv=4)
+            add_solid_rect(u_map((cols - 0.5) / cols), u_map(1.0), v0, v1, nu=2, nv=4)
         else:
             for col in range(cols):
-                u0 = col / cols
-                u1 = (col + 1) / cols
-                protected = in_solid_box(u0, u1, v0, v1)
-                is_slot = is_band and col in (0, cols - 1) and (not is_rim) and (not protected)
-                is_vent = ventilation and (not is_band) and (not is_rim) and (not is_wrist_solid) and 0 < col < cols - 1 and (not protected)
-                if is_slot:
-                    add_hole_tile(u0, u1, v0, v1, (0.30, float(np.clip(slot_v_ratio, 0.42, 0.76))), is_slot=True)
-                elif is_vent:
-                    add_hole_tile(u0, u1, v0, v1, (ratio, min(0.70, ratio * 1.08)), is_slot=False)
+                u0 = u_map(col / cols)
+                u1 = u_map((col + 1) / cols)
+                if ventilation and (not is_wrist_solid) and (not in_solid_box(u0, u1, v0, v1)):
+                    add_hole_tile(u0, u1, v0, v1, hole_scale, is_slot=False)
                 else:
                     add_solid_rect(u0, u1, v0, v1, nu=4, nv=4)
+
+        # Right seam rail [1 - u_b, 1.0]
+        if is_band and not in_solid_box(1.0 - u_b, 1.0, v0, v1):
+            add_hole_tile(1.0 - u_b, 1.0, v0, v1, (0.34, float(np.clip(slot_v_ratio, 0.42, 0.74))), is_slot=True)
+        else:
+            add_solid_rect(1.0 - u_b, 1.0, v0, v1, nu=4, nv=4)
+
+    # Top structural rim [1 - v_b, 1.0]
+    add_solid_rect(0.0, u_b, 1.0 - v_b, 1.0, nu=4, nv=2)
+    for col in range(cols):
+        add_solid_rect(u_map(col / cols), u_map((col + 1) / cols), 1.0 - v_b, 1.0, nu=4, nv=2)
+    add_solid_rect(1.0 - u_b, 1.0, 1.0 - v_b, 1.0, nu=4, nv=2)
 
     return np.asarray(points), np.asarray(faces), holes, slots
 
@@ -468,8 +500,8 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
     low = center - half
     high = center + half
     length = fit.end - fit.start
-    cols = max(4, int(2 * half * fit.radius_median / p.hole_pitch_mm))
-    rows = max(7, int(length / p.hole_pitch_mm))
+    cols = max(4, int(round(0.83 * 2 * half * fit.radius_median / p.hole_pitch_mm)))
+    rows = max(7, int(round(0.928 * length / p.hole_pitch_mm)))
     rim_flare_mm = float(getattr(p, 'rim_flare_mm', 1.4))
     thumb_opening = bool(getattr(p, 'thumb_opening', False))
     thumb_side = str(getattr(p, 'thumb_side', 'plus'))
@@ -568,12 +600,13 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         half_h = max(10.0, 0.5 * thumb_height_mm)
         v_lo = max(0.0, (thumb_center_z - half_h - 10.0 - fit.start) / max(length, 1.0))
         v_hi = min(1.0, (thumb_center_z + half_h + 10.0 - fit.start) / max(length, 1.0))
-        solid_uv_box = (0.58, 1.0, v_lo, v_hi) if carve_high else (0.0, 0.42, v_lo, v_hi)
-    # Biomechanical reinforcement: keep radiocarpal wrist-joint bending zone (+/-14 mm) free of vent holes
+        solid_uv_box = (0.68, 1.0, v_lo, v_hi) if carve_high else (0.0, 0.32, v_lo, v_hi)
+    # Biomechanical reinforcement: solid stabilization cuff across radiocarpal wrist & oblique palm bridge
+    # (prevents stretched holes in the oblique palm rim and maximizes wrist-immobilization stiffness)
     z_wrist_reinf = (fit.end - 44.0) if thumb_opening else (fit.end - 18.0)
     solid_v_band = (
-        max(0.0, (z_wrist_reinf - 14.0 - fit.start) / max(length, 1.0)),
-        min(1.0, (z_wrist_reinf + 14.0 - fit.start) / max(length, 1.0)),
+        max(0.0, (z_wrist_reinf - 10.0 - fit.start) / max(length, 1.0)),
+        1.0 if thumb_opening else min(1.0, (z_wrist_reinf + 10.0 - fit.start) / max(length, 1.0)),
     )
     uv, q, holes, slots = _tiles(
         cols,

@@ -93,9 +93,9 @@ CLINICAL_PRESETS = {
         "rigid": {"thickness": 4.0},
     },
     "vent": {
-        "honeycomb": {"ventilation": True, "hole_pitch": 20.0, "hole_ratio": 0.58},
-        "moderate": {"ventilation": True, "hole_pitch": 25.0, "hole_ratio": 0.48},
-        "solid": {"ventilation": False, "hole_pitch": 24.0, "hole_ratio": 0.48},
+        "honeycomb": {"ventilation": True, "hole_pitch": 16.5, "hole_ratio": 0.68},
+        "moderate": {"ventilation": True, "hole_pitch": 22.0, "hole_ratio": 0.52},
+        "solid": {"ventilation": False, "hole_pitch": 22.0, "hole_ratio": 0.48},
     },
     "notch": {
         "wide": {"depth": 22.0},
@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.7)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.8)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.7 • Research Prototype")
+        b = QLabel("Desktop v4.8 • Research Prototype")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -654,11 +654,11 @@ class SplintFitStudioWindow(QMainWindow):
         )
         self._add_preset_card(
             lay,
-            "3. Mật độ lỗ thoáng khí",
+            "3. Kiểu lưới thoáng khí (Lấy cảm hứng ActivArmor)",
             "vent",
-            [("honeycomb", "Thoáng nhiều\nLỗ lớn, nhẹ tay"), ("moderate", "Thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
+            [("honeycomb", "Lưới mở ActivArmor\nThoáng cao, thanh ~5 mm"), ("moderate", "Thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
             "honeycomb",
-            subtitle="Nhiều lỗ giúp thoát mồ hôi tốt hơn; vỏ kín cứng nhất.",
+            subtitle="Lưới lục giác bo tròn mở thoáng tối đa, vẫn giữ khung viền đặc ~8,5 mm & dải đặc ngang khớp cổ tay.",
         )
         self._add_preset_card(
             lay,
@@ -734,10 +734,10 @@ class SplintFitStudioWindow(QMainWindow):
         self.sp_vent = QCheckBox("Bật đục lỗ thoáng khí tổ ong (giữ đặc ngang khớp cổ tay)")
         self.sp_vent.setChecked(True)
         self.sp_vent.setToolTip("Lỗ 16 đỉnh bo góc so le giúp thoát mồ hôi, tránh tập trung ứng suất và giữ dải nhựa đặc gia cường ngang khớp cổ tay.")
-        self.sp_pitch = self._dspin(16.0, 38.0, 20.0, 1.0, " mm")
-        self.sp_pitch.setToolTip("Khoảng cách tâm lỗ (giá trị nguyên mẫu): giữ bề rộng thanh nhựa giằng ≥ 3–4 mm và tránh lỗ quá rộng gây phù khu trú (window edema).")
-        self.sp_ratio = self._dspin(0.25, 0.65, 0.58, 0.02, "")
-        self.sp_ratio.setToolTip("Tỷ lệ đường kính lỗ trong mỗi ô (0,25–0,65): cân bằng độ thoáng khí và độ cứng vỏ nhựa.")
+        self.sp_pitch = self._dspin(14.0, 38.0, 16.5, 0.5, " mm")
+        self.sp_pitch.setToolTip("Khoảng cách tâm ô lưới (mặc định 16,5 mm kiểu ActivArmor): tự động chặn nếu thanh giằng < 4,0 mm để an toàn khi in FDM.")
+        self.sp_ratio = self._dspin(0.25, 0.74, 0.68, 0.02, "")
+        self.sp_ratio.setToolTip("Tỷ lệ mở lỗ trong mỗi ô (0,68 tạo lưới mở thoáng ~50% với thanh giằng ~5,3 mm).")
         self.sp_notch_depth = self._dspin(0.0, 45.0, 22.0, 1.0, " mm")
         self.sp_notch_angle = self._dspin(-180.0, 180.0, 0.0, 15.0, "°")
         self.sp_thumb_h = self._dspin(20.0, 60.0, 30.0, 2.0, " mm")
@@ -1239,8 +1239,8 @@ class SplintFitStudioWindow(QMainWindow):
             self.sp_thumb_dist_quick.blockSignals(True)
             self.sp_thumb_dist_quick.setValue(t_dist)
             self.sp_thumb_dist_quick.blockSignals(False)
-            self.sp_thumb_h.setValue(float(sf.get("thumb_height_mm", 34.0)))
-            self.sp_thumb_deg.setValue(34.0)
+            self.sp_thumb_h.setValue(30.0)
+            self.sp_thumb_deg.setValue(18.0)
         else:
             self._thumb_anchor_z = None
             self.sl_ang.setValue(0)
@@ -1442,7 +1442,7 @@ class SplintFitStudioWindow(QMainWindow):
                     "side": self.hand_side_combo.currentText(),
                     "source_name": self.source_name,
                     "exported_at": datetime.now().isoformat(timespec="seconds"),
-                    "app": "SplintFit Studio Desktop v4.7",
+                    "app": "SplintFit Studio Desktop v4.8",
                 }
                 exported = export_bundle(target_dir, self.active_mesh, self.build_result, self.last_params, metadata)
             else:
