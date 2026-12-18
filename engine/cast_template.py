@@ -528,14 +528,20 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             low_arr = np.full(len(uv), low, dtype=float)
             high_arr = np.full(len(uv), high, dtype=float)
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
-            half_h = max(10.0, 0.5 * thumb_height_mm)
-            arch = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / half_h) ** 2) ** 2
+            # Smooth C2 cosine bell for thumb opening + gentle distal-corner rounding (no sharp pointy cusp)
+            half_h = max(14.0, 0.5 * thumb_height_mm + 4.0)
+            t_arch = np.clip((z_base - thumb_center_z) / half_h, -1.0, 1.0)
+            arch = 0.5 * (1.0 + np.cos(np.pi * t_arch))
+            # Softly round any sharp distal corner where the thumb arch meets the top palm rim
+            v_top = np.clip((z_base - (fit.end - 12.0)) / 12.0, 0.0, 1.0)
+            corner_soft = 0.32 * (v_top ** 2)
+            carve = np.maximum(arch, corner_soft) * thumb_depth_rad
             # Plus seam (+90 deg) is at u=1 (high) for piece 1 and u=0 (low) for piece 2; minus seam is opposite
             carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
             if carve_high:
-                high_arr = high_arr - arch * thumb_depth_rad
+                high_arr = high_arr - carve
             else:
-                low_arr = low_arr + arch * thumb_depth_rad
+                low_arr = low_arr + carve
 
         theta = low_arr + (high_arr - low_arr) * uv[:, 0]
         if thumb_opening:

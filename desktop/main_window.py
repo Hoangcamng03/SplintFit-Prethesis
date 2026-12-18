@@ -309,37 +309,41 @@ class SplintFitStudioWindow(QMainWindow):
         layer_bar = QFrame()
         layer_bar.setObjectName("layerBar")
         lh = QHBoxLayout(layer_bar)
-        lh.setContentsMargins(12, 7, 12, 7)
-        lh.setSpacing(12)
+        lh.setContentsMargins(10, 7, 10, 7)
+        lh.setSpacing(9)
 
         self.chk_scan = QCheckBox("Chi quét")
         self.chk_scan.setChecked(True)
         self.chk_boundaries = QCheckBox("Biên hở")
         self.chk_boundaries.setChecked(True)
-        self.chk_shell = QCheckBox("Vỏ nẹp 3D")
+        self.chk_shell = QCheckBox("Vỏ nẹp")
         self.chk_shell.setChecked(True)
-        self.chk_straps = QCheckBox("Dây đai 3D")
+        self.chk_xray = QCheckBox("Vỏ mờ")
+        self.chk_xray.setChecked(False)
+        self.chk_xray.setToolTip("Làm mờ vỏ nẹp (X-Ray) để soi trực tiếp khoảng hở với da tay bên trong.")
+        self.chk_straps = QCheckBox("Dây đai")
         self.chk_straps.setChecked(False)
         self.chk_quad = QCheckBox("Lưới Quad")
         self.chk_heatmap = QCheckBox("Mặt trong")
 
-        for chk in (self.chk_scan, self.chk_boundaries, self.chk_shell, self.chk_straps, self.chk_quad, self.chk_heatmap):
+        for chk in (self.chk_scan, self.chk_boundaries, self.chk_shell, self.chk_xray, self.chk_straps, self.chk_quad, self.chk_heatmap):
             chk.toggled.connect(self._render_scene)
             lh.addWidget(chk)
 
         lh.addWidget(QLabel("Mờ chi:"))
         self.sl_opacity = QSlider(Qt.Orientation.Horizontal)
         self.sl_opacity.setRange(15, 100)
-        self.sl_opacity.setValue(55)
-        self.sl_opacity.setFixedWidth(78)
+        self.sl_opacity.setValue(100)
+        self.sl_opacity.setToolTip("Mặc định 100% đặc (Z-buffer chính xác): nếu nẹp phạm vào thịt tay sẽ thấy mảng da lồi thẳng qua vỏ nẹp.")
+        self.sl_opacity.setFixedWidth(70)
         self.sl_opacity.valueChanged.connect(self._render_scene)
         lh.addWidget(self.sl_opacity)
 
-        lh.addWidget(QLabel("Tách 2 mảnh:"))
+        lh.addWidget(QLabel("Tách:"))
         self.sl_explode = QSlider(Qt.Orientation.Horizontal)
         self.sl_explode.setRange(0, 45)
         self.sl_explode.setValue(0)
-        self.sl_explode.setFixedWidth(92)
+        self.sl_explode.setFixedWidth(78)
         self.sl_explode.valueChanged.connect(self._render_scene)
         lh.addWidget(self.sl_explode)
         lh.addStretch()
@@ -1529,6 +1533,7 @@ class SplintFitStudioWindow(QMainWindow):
 
             colors = ["#0D9488", "#0284C7"]
             quad_colors = ["#F59E0B", "#7C3AED"]
+            shell_opacity = 0.44 if self.chk_xray.isChecked() else 1.0
             for idx, piece in enumerate(pieces):
                 shift = sep_dir * (explode if idx == 0 else -explode) if len(pieces) > 1 else np.zeros(3)
                 if self.chk_shell.isChecked() and piece.get("shell") is not None:
@@ -1538,6 +1543,7 @@ class SplintFitStudioWindow(QMainWindow):
                     self.plotter.add_mesh(
                         sh,
                         color=colors[idx % 2],
+                        opacity=shell_opacity,
                         smooth_shading=True,
                         ambient=0.22,
                         diffuse=0.78,
@@ -1563,11 +1569,12 @@ class SplintFitStudioWindow(QMainWindow):
         if self.active_display is not None and self.chk_scan.isChecked():
             self.plotter.add_mesh(
                 self.active_display,
-                color="#E6D6C7",
+                color="#E5C2A3",
                 opacity=self.sl_opacity.value() / 100.0,
                 smooth_shading=True,
-                ambient=0.25,
-                diffuse=0.75,
+                ambient=0.28,
+                diffuse=0.72,
+                specular=0.12,
             )
 
         if self.active_boundaries is not None and self.active_boundaries.n_cells > 0 and self.chk_boundaries.isChecked():
