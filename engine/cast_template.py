@@ -424,12 +424,14 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
         is_band = row in bands
         is_wrist_solid = in_wrist_band(v0, v1)
         shift_row = staggered and (not is_wrist_solid) and (row % 2 == 1) and cols >= 3
+        # 3x finer vertical resolution (nv=12 -> ~1.3 mm segments) on solid wrist/thumb cuff for silky-smooth thumb curve
+        nv_row = 12 if (is_wrist_solid and not is_band) else 4
 
         # Left seam rail [0, u_b]
         if is_band and not in_solid_box(0.0, u_b, v0, v1):
             add_hole_tile(0.0, u_b, v0, v1, (0.34, float(np.clip(slot_v_ratio, 0.42, 0.74))), is_slot=True)
         else:
-            add_solid_rect(0.0, u_b, v0, v1, nu=4, nv=4)
+            add_solid_rect(0.0, u_b, v0, v1, nu=4, nv=nv_row)
 
         # Interior open-web lattice [u_b, 1 - u_b]
         if shift_row:
@@ -449,19 +451,19 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
                 if ventilation and (not is_wrist_solid) and (not in_solid_box(u0, u1, v0, v1)):
                     add_hole_tile(u0, u1, v0, v1, hole_scale, is_slot=False)
                 else:
-                    add_solid_rect(u0, u1, v0, v1, nu=4, nv=4)
+                    add_solid_rect(u0, u1, v0, v1, nu=4, nv=nv_row)
 
         # Right seam rail [1 - u_b, 1.0]
         if is_band and not in_solid_box(1.0 - u_b, 1.0, v0, v1):
             add_hole_tile(1.0 - u_b, 1.0, v0, v1, (0.34, float(np.clip(slot_v_ratio, 0.42, 0.74))), is_slot=True)
         else:
-            add_solid_rect(1.0 - u_b, 1.0, v0, v1, nu=4, nv=4)
+            add_solid_rect(1.0 - u_b, 1.0, v0, v1, nu=4, nv=nv_row)
 
     # Top structural rim [1 - v_b, 1.0]
-    add_solid_rect(0.0, u_b, 1.0 - v_b, 1.0, nu=4, nv=2)
+    add_solid_rect(0.0, u_b, 1.0 - v_b, 1.0, nu=4, nv=4)
     for col in range(cols):
-        add_solid_rect(u_map(col / cols), u_map((col + 1) / cols), 1.0 - v_b, 1.0, nu=4, nv=2)
-    add_solid_rect(1.0 - u_b, 1.0, 1.0 - v_b, 1.0, nu=4, nv=2)
+        add_solid_rect(u_map(col / cols), u_map((col + 1) / cols), 1.0 - v_b, 1.0, nu=4, nv=4)
+    add_solid_rect(1.0 - u_b, 1.0, 1.0 - v_b, 1.0, nu=4, nv=4)
 
     return np.asarray(points), np.asarray(faces), holes, slots
 
