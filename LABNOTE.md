@@ -15,6 +15,7 @@
 Chuẩn hóa triệt để nguyên tắc *"mọi chi tiết và thông số trên app đều phải có lý do khoa học/lâm sàng rõ ràng"* trước buổi bảo vệ Pre-thesis:
 1. **Gia cường đặc ngang khớp cổ tay (`engine/cast_template.py`):**
    - Bổ sung tham số `solid_v_band` (`±14 mm` quanh tâm khớp cổ tay) vào `_tiles()` để **không đục lỗ thông khí ngang vùng khớp quay–cổ tay** (vùng chịu mô-men uốn chính khi bất động), đồng thời vẫn giữ lưới nền `.obj` cho Fusion Form 100% All-Quad trơn sạch.
+   - Thu gọn góc khoét cửa ngón cái mặc định từ `34° / 34 mm` xuống **`18° mỗi mảnh / 30 mm`** (`Nhỏ 14° / Vừa 18° / Rộng 24°`) sau khi rà soát hình ảnh trực quan để không khoét quá sâu vào lòng/mu bàn tay gây lỏng bất động cổ tay.
 2. **Tách bạch chỉ số lâm sàng (Bước 4) vs. chỉ số CAD (Bước 5) (`desktop/main_window.py`):**
    - Đổi ô KPI thứ 2 ở Bước 4 từ `Lưới Quad (Fusion)` (không có ý nghĩa lâm sàng) sang **`Độ dày thành nẹp (3,5 mm)`**, cập nhật ô 3 thành **`Lỗ thoáng / Dây đai (28 lỗ • 3 dây 20 mm)`**.
    - Chuyển chỉ số **`Lưới Quad (.obj cho Fusion Form): 1,216 ô tứ giác`** sang **Bước 5**, giải thích rõ chỉ file **`.obj` 100% All-Quad** mới dùng được lệnh `Convert → Quad Mesh to T-Splines` trong Fusion 360 (file `.stl` tam giác dùng in 3D trực tiếp).
