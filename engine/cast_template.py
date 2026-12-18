@@ -225,7 +225,8 @@ class ScanFit:
                 if idx_hi > idx_lo + 1:
                     thumb_th = (np.pi / 2.0) if str(getattr(p, 'thumb_side', 'plus')) == 'plus' else (-np.pi / 2.0)
                     dth = np.abs((self.theta - thumb_th + np.pi) % (2.0 * np.pi) - np.pi)
-                    trim_deg = max(20.0, float(getattr(p, 'thumb_depth_deg', 18.0)) + 10.0)
+                    # Trim strictly inside the open thumb cutout (never trim inward where the plastic shell sits!)
+                    trim_deg = max(10.0, float(getattr(p, 'thumb_depth_deg', 18.0)) - 1.0)
                     sec_w = np.maximum(0.0, np.cos(np.minimum(dth / np.deg2rad(trim_deg), 1.0) * (np.pi / 2.0))) ** 2
                     r_lo = self.radii[idx_lo]
                     r_hi = self.radii[idx_hi]
@@ -653,11 +654,11 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
     min_floor = float(p.clearance_mm)
     if thumb_opening:
         carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
-        v_cut_hi = (thumb_center_z - 8.0 - fit.start) / max(length, 1.0)
+        v_cut_hi = (thumb_center_z - 2.0 - fit.start) / max(length, 1.0)
         u_dist = (1.0 - uv[:, 0]) if carve_high else uv[:, 0]
-        # Smooth C1 ramp-off right at the detached-thumb lip instead of a hard 0/1 mask
-        w_v = np.clip((uv[:, 1] - v_cut_hi) / 0.08, 0.0, 1.0)
-        w_u = np.clip((0.16 - u_dist) / 0.10, 0.0, 1.0)
+        # Only taper clearance enforcement right on the 5% lip touching the detached thumb gap
+        w_v = np.clip((uv[:, 1] - v_cut_hi) / 0.06, 0.0, 1.0)
+        w_u = np.clip((0.06 - u_dist) / 0.04, 0.0, 1.0)
         enforce_w = 1.0 - (w_v * w_u)
     else:
         enforce_w = np.ones(len(points), dtype=float)
