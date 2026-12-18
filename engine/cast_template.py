@@ -528,20 +528,23 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             low_arr = np.full(len(uv), low, dtype=float)
             high_arr = np.full(len(uv), high, dtype=float)
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
-            # Smooth C2 cosine bell for thumb opening + gentle distal-corner rounding (no sharp pointy cusp)
-            half_h = max(14.0, 0.5 * thumb_height_mm + 4.0)
-            t_arch = np.clip((z_base - thumb_center_z) / half_h, -1.0, 1.0)
-            arch = 0.5 * (1.0 + np.cos(np.pi * t_arch))
-            # Softly round any sharp distal corner where the thumb arch meets the top palm rim
-            v_top = np.clip((z_base - (fit.end - 12.0)) / 12.0, 0.0, 1.0)
-            corner_soft = 0.32 * (v_top ** 2)
-            carve = np.maximum(arch, corner_soft) * thumb_depth_rad
-            # Plus seam (+90 deg) is at u=1 (high) for piece 1 and u=0 (low) for piece 2; minus seam is opposite
-            carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
-            if carve_high:
-                high_arr = high_arr - carve
-            else:
-                low_arr = low_arr + carve
+            # Smooth C2 closed-oval thumb window strictly below the 1st web-space bridge (fit.end - 6 mm)
+            # so Piece 1 and Piece 2 meet flush across the web space separated ONLY by seam_gap_mm (one unified splint sliced in half)
+            z_top_lim = fit.end - 6.0
+            z_lo_lim = max(fit.start + 12.0, thumb_center_z - max(14.0, 0.5 * thumb_height_mm + 2.0))
+            z_hi_lim = min(z_top_lim, thumb_center_z + max(14.0, 0.5 * thumb_height_mm + 2.0))
+            if z_hi_lim > z_lo_lim + 6.0:
+                z_mid_arch = 0.5 * (z_lo_lim + z_hi_lim)
+                half_h = 0.5 * (z_hi_lim - z_lo_lim)
+                t_arch = np.clip((z_base - z_mid_arch) / half_h, -1.0, 1.0)
+                # C2 smooth raised-cosine bell (zero slope at both ends -> zero sharp corners, seamless join at bridge)
+                arch = (0.5 * (1.0 + np.cos(np.pi * t_arch))) ** 1.35
+                carve = arch * thumb_depth_rad
+                carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
+                if carve_high:
+                    high_arr = high_arr - carve
+                else:
+                    low_arr = low_arr + carve
 
         theta = low_arr + (high_arr - low_arr) * uv[:, 0]
         if thumb_opening:
