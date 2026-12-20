@@ -622,73 +622,242 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         max(0.0, (z_wrist_reinf - 10.0 - fit.start) / max(length, 1.0)),
         1.0 if thumb_opening else min(1.0, (z_wrist_reinf + 10.0 - fit.start) / max(length, 1.0)),
     )
-    # GEO-05: Filter out any squished/tiny/deformed ventilation holes near narrow wrist or seam edges
-    def _cell_ok(u0, u1, v0, v1):
-        zm = float(np.clip(fit.start + 0.5 * (v0 + v1) * length, fit.zs[0], fit.zs[-1]))
-        th_m = float(low + (high - low) * 0.5 * (u0 + u1))
-        th_wrap = ((th_m + np.pi) % (2.0 * np.pi)) - np.pi
-        r_loc = float(fit.interp([[zm, th_wrap]])[0])
-        w_mm = abs(u1 - u0) * (high - low) * r_loc
-        h_mm = abs(v1 - v0) * length
-        if w_mm < 11.5 or h_mm < 11.5:
-            return False
-        ar = max(w_mm / max(h_mm, 1e-6), h_mm / max(w_mm, 1e-6))
-        return ar <= 1.55
+    # --- v5.0 Variable-Density Rounded Voronoi UV Engine (true physical arc-length mm) ---
+    use_voronoi = bool(p.ventilation and length >= 60.0)
+    vor_meta = None
+    if use_voronoi:
+        try:
+            from shapely.geometry import Polygon as ShpPolygon, box as shp_box
+            from voronoi_uv import generate_voronoi_holes, triangulate_shell_2d
 
-    uv, q, holes, slots = _tiles(
-        cols,
-        rows,
-        p.ventilation,
-        p.hole_ratio,
-        staggered=True,
-        solid_uv_box=solid_uv_box,
-        strap_fractions=strap_fracs,
-        slot_v_ratio=slot_v_ratio,
-        solid_v_band=solid_v_band,
-        cell_ok=_cell_ok,
-    )
-    # Clean 4-pass 2D UV perimeter corner smoothing (no interior-row warping -> razor-smooth distal trimlines!)
-    is_perim = (uv[:, 0] < 1e-6) | (uv[:, 0] > 1.0 - 1e-6) | (uv[:, 1] < 1e-6) | (uv[:, 1] > 1.0 - 1e-6)
-    perim_adj = {}
-    all_adj = {}
-    for quad in q:
-        for a, b in ((quad[0], quad[1]), (quad[1], quad[2]), (quad[2], quad[3]), (quad[3], quad[0])):
-            all_adj.setdefault(int(a), set()).add(int(b))
-            all_adj.setdefault(int(b), set()).add(int(a))
-            if is_perim[a] and is_perim[b]:
-                perim_adj.setdefault(int(a), []).append(int(b))
-                perim_adj.setdefault(int(b), []).append(int(a))
-    perim_neighbors = {k: list(dict.fromkeys(v)) for k, v in perim_adj.items()}
-    for _ in range(4):
-        new_uv = uv.copy()
-        for vid, nbrs in perim_neighbors.items():
-            if len(nbrs) == 2:
-                new_uv[vid] = 0.5 * uv[vid] + 0.25 * (uv[nbrs[0]] + uv[nbrs[1]])
-        uv = np.clip(new_uv, 0.0, 1.0)
+            r_slice_med = gaussian_filter1d(np.median(fit.radii, axis=1), sigma=1.5, mode='nearest')
+            zs_rel = fit.zs - fit.start
 
-    raw, points, normals, offsets = map_uv(uv)
+            def _arc_w_at(z_rel_arr):
+                z_abs = np.clip(fit.start + np.asarray(z_rel_arr, dtype=float), fit.zs[0], fit.zs[-1])
+                if p.splint_mode == 'bivalve' and r_plus_z is not None:
+                    rp = np.interp(z_abs, fit.zs, r_plus_z)
+                    rm = np.interp(z_abs, fit.zs, r_minus_z)
+                    ang_p = np.arcsin(np.clip(gap / np.maximum(rp, gap * 2.2), 0.0, 0.45))
+                    ang_m = np.arcsin(np.clip(gap / np.maximum(rm, gap * 2.2), 0.0, 0.45))
+                    span_th = np.pi - ang_p - ang_m
+                else:
+                    span_th = np.full_like(z_abs, 2.0 * half, dtype=float)
+                if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
+                    z_lo_lim = max(fit.start + 12.0, thumb_center_z - max(16.0, 0.55 * thumb_height_mm))
+                    span_c = max(14.0, (fit.end - z_lo_lim))
+                    t_open = np.clip((z_abs - z_lo_lim) / span_c, 0.0, 1.0)
+                    arch = 0.5 * (1.0 - np.cos(np.pi * np.clip(t_open * 1.45, 0.0, 1.0)))
+                    span_th = np.maximum(0.35, span_th - arch * thumb_depth_rad)
+                r_m = np.interp(z_abs, fit.zs, r_slice_med)
+                return np.maximum(20.0, span_th * r_m)
 
-    # Smooth per-vertex skin-clearance floor (6 smoothing passes -> C2 continuous, zero wavy distal bumps!)
-    d_real = distances(points, mesh)
-    min_floor = float(p.clearance_mm)
-    deficit = np.clip(np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0), 0.0, 2.2)
-    if np.any(deficit > 0.0):
-        for _ in range(6):
-            new_def = deficit.copy()
-            for vid, nbrs in all_adj.items():
-                if deficit[vid] > 0.0 or any(deficit[n] > 0.0 for n in nbrs):
-                    vals = [deficit[vid]] + [deficit[n] for n in nbrs]
-                    new_def[vid] = max(deficit[vid] * 0.60, float(np.mean(vals)))
-            deficit = new_def
-        points = points + normals * deficit[:, None]
-        offsets = offsets + deficit
-    inner = _poly(points, q).triangulate()
-    inner.point_data['offset_normal'] = normals
-    inner.point_data['nominal_clearance_mm'] = offsets
-    shell = thicken_patch(inner, normals, p.thickness_mm)
-    sh = stats(shell)
-    if not sh['edge_watertight'] or sh['nonmanifold_edges'] or sh['degenerate_triangles'] or sh['inconsistent_edges'] or sh['components'] != 1:
-        raise DesignProblem('Vỏ mẫu có lỗi topology; cần thay thông số hoặc vùng scan.', fit.roi)
+            def _dip_at_u(u_arr):
+                u_a = np.asarray(u_arr, dtype=float)
+                th_a = low + (high - low) * u_a
+                if thumb_opening:
+                    ulnar_th = (-np.pi / 2.0) if thumb_side == 'plus' else (np.pi / 2.0)
+                    radial_th = -ulnar_th
+                    d_ulnar = (th_a - ulnar_th + np.pi) % (2.0 * np.pi) - np.pi
+                    d_radial = (th_a - radial_th + np.pi) % (2.0 * np.pi) - np.pi
+                    ulnar_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_ulnar) / np.deg2rad(95.0), 1.0) * (np.pi / 2.0))) ** 2
+                    radial_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_radial) / np.deg2rad(95.0), 1.0) * (np.pi / 2.0))) ** 2
+                    if not opposite:
+                        return 10.0 * ulnar_w + 3.0 * radial_w
+                    center_w = np.maximum(0.0, 1.0 - ulnar_w - radial_w)
+                    return 10.0 * ulnar_w + 7.0 * center_w + 14.0 * radial_w
+                relative = (th_a - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2.0 * np.pi) - np.pi
+                width = np.deg2rad(p.hand_notch_width_deg) / 2.0
+                return p.hand_notch_depth_mm * np.maximum(0.0, 1.0 - (relative / width) ** 2) ** 2
+
+            # Build smooth physical 2D trim_poly (CCW: bottom -> right -> top -> left)
+            n_u, n_v = 48, 64
+            u_bot = np.linspace(0.0, 1.0, n_u, endpoint=False)
+            v_rgt = np.linspace(0.0, 1.0, n_v, endpoint=False)
+            u_top = np.linspace(1.0, 0.0, n_u, endpoint=False)
+            v_lft = np.linspace(1.0, 0.0, n_v, endpoint=False)
+
+            dip_bot = _dip_at_u(u_bot)
+            dip_top = _dip_at_u(u_top)
+            dip_r = float(_dip_at_u(1.0))
+            dip_l = float(_dip_at_u(0.0))
+
+            y_bot = np.zeros(n_u)
+            x_bot = (u_bot - 0.5) * _arc_w_at(y_bot)
+            y_rgt = v_rgt * (length - dip_r)
+            x_rgt = 0.5 * _arc_w_at(y_rgt)
+            y_top = length - dip_top
+            x_top = (u_top - 0.5) * _arc_w_at(y_top)
+            y_lft = v_lft * (length - dip_l)
+            x_lft = -0.5 * _arc_w_at(y_lft)
+
+            poly_xy = np.column_stack((
+                np.concatenate([x_bot, x_rgt, x_top, x_lft]),
+                np.concatenate([y_bot, y_rgt, y_top, y_lft]),
+            ))
+            trim_poly = ShpPolygon(poly_xy).buffer(0)
+            if trim_poly.geom_type == 'MultiPolygon':
+                trim_poly = max(trim_poly.geoms, key=lambda g: g.area)
+
+            # Keep-out zones: solid radiocarpal wrist-palm stabilization cuff + reinforced side strap zones
+            x_min_b, y_min_b, x_max_b, y_max_b = trim_poly.bounds
+            ko_list = [shp_box(x_min_b - 5.0, solid_v_band[0] * length, x_max_b + 5.0, solid_v_band[1] * length)]
+
+            # Dedicated external Velcro strap slots inside the solid side rails (never using Voronoi holes!)
+            slot_polys = []
+            slots = []
+            slot_h = min(18.0, max(11.0, strap_width_mm * 0.72))
+            slot_w = 3.2
+            for sf_frac in strap_fracs:
+                yc = float(sf_frac * length)
+                if yc < 12.0 or yc > (solid_v_band[0] * length - 8.0):
+                    continue
+                aw = float(_arc_w_at(yc))
+                for side_sign in (-1.0, 1.0):
+                    xc = side_sign * (0.5 * aw - 4.2)
+                    sp = shp_box(xc - 0.5 * slot_w, yc - 0.5 * slot_h, xc + 0.5 * slot_w, yc + 0.5 * slot_h)
+                    sp = sp.buffer(-0.9, quad_segs=4).buffer(0.9, quad_segs=4)
+                    if trim_poly.buffer(-1.8).contains(sp):
+                        slot_polys.append(sp)
+                        ko_list.append(sp.buffer(4.5))
+                        slots.append([float(np.clip(0.5 + xc / max(aw, 10.0), 0.0, 1.0)), float(np.clip(yc / max(length, 1.0), 0.0, 1.0))])
+
+            rib_mm = max(4.0, float(p.hole_pitch_mm) * (1.0 - float(p.hole_ratio)))
+            vor_holes, vor_meta = generate_voronoi_holes(
+                trim_poly,
+                keep_out=ko_list,
+                cell_mm=float(p.hole_pitch_mm),
+                rib_mm=rib_mm,
+                margin_mm=6.5,
+                corner_r_mm=2.0,
+                min_area_mm2=36.0,
+                relax_iters=3,
+                seed=7 if not opposite else 19,
+            )
+
+            all_cutouts = vor_holes + slot_polys
+            pts_2d, tris_2d = triangulate_shell_2d(trim_poly, all_cutouts, max_boundary_seg_mm=2.4, max_tri_edge_mm=4.5)
+
+            # Exact closed-form inverse (x_2d, y_2d) -> (u, v)
+            y_2d = np.clip(pts_2d[:, 1], 0.0, length)
+            aw_pts = _arc_w_at(y_2d)
+            u_inv = np.clip(0.5 + pts_2d[:, 0] / np.maximum(aw_pts, 10.0), 0.0, 1.0)
+            dip_inv = _dip_at_u(u_inv)
+            v_inv = np.clip(y_2d / np.maximum(length - dip_inv, 1.0), 0.0, 1.0)
+            uv = np.column_stack((u_inv, v_inv))
+
+            holes = []
+            for h_poly in vor_holes:
+                hc = h_poly.centroid
+                hy = float(np.clip(hc.y, 0.0, length))
+                haw = float(_arc_w_at(hy))
+                hu = float(np.clip(0.5 + hc.x / max(haw, 10.0), 0.0, 1.0))
+                hv = float(np.clip(hy / max(length - float(_dip_at_u(hu)), 1.0), 0.0, 1.0))
+                holes.append([hu, hv])
+
+            raw, points, normals, offsets = map_uv(uv)
+
+            # Build triangle adjacency for smooth skin-clearance floor
+            all_adj = {}
+            for tri in tris_2d:
+                a, b, c = int(tri[0]), int(tri[1]), int(tri[2])
+                for u_i, v_i in ((a, b), (b, c), (c, a)):
+                    all_adj.setdefault(u_i, set()).add(v_i)
+                    all_adj.setdefault(v_i, set()).add(u_i)
+
+            d_real = distances(points, mesh)
+            min_floor = float(p.clearance_mm)
+            deficit = np.clip(np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0), 0.0, 2.2)
+            if np.any(deficit > 0.0):
+                for _ in range(5):
+                    new_def = deficit.copy()
+                    for vid, nbrs in all_adj.items():
+                        if deficit[vid] > 0.0 or any(deficit[n] > 0.0 for n in nbrs):
+                            vals = [deficit[vid]] + [deficit[n] for n in nbrs]
+                            new_def[vid] = max(deficit[vid] * 0.60, float(np.mean(vals)))
+                    deficit = new_def
+                points = points + normals * deficit[:, None]
+                offsets = offsets + deficit
+
+            faces_pv = np.column_stack((np.full(len(tris_2d), 3, dtype=np.int64), tris_2d)).ravel()
+            inner = pv.PolyData(points, faces_pv)
+            inner.point_data['offset_normal'] = normals
+            inner.point_data['nominal_clearance_mm'] = offsets
+            shell = thicken_patch(inner, normals, p.thickness_mm)
+            sh = stats(shell)
+            if not sh['edge_watertight'] or sh['nonmanifold_edges'] or sh['degenerate_triangles'] or sh['inconsistent_edges'] or sh['components'] != 1:
+                use_voronoi = False
+            else:
+                q = None
+        except Exception:
+            use_voronoi = False
+
+    if not use_voronoi:
+        # Fallback / solid-shell mode: structured all-quad tiles
+        def _cell_ok(u0, u1, v0, v1):
+            zm = float(np.clip(fit.start + 0.5 * (v0 + v1) * length, fit.zs[0], fit.zs[-1]))
+            th_m = float(low + (high - low) * 0.5 * (u0 + u1))
+            th_wrap = ((th_m + np.pi) % (2.0 * np.pi)) - np.pi
+            r_loc = float(fit.interp([[zm, th_wrap]])[0])
+            w_mm = abs(u1 - u0) * (high - low) * r_loc
+            h_mm = abs(v1 - v0) * length
+            if w_mm < 11.5 or h_mm < 11.5:
+                return False
+            ar = max(w_mm / max(h_mm, 1e-6), h_mm / max(w_mm, 1e-6))
+            return ar <= 1.55
+
+        uv, q, holes, slots = _tiles(
+            cols,
+            rows,
+            p.ventilation,
+            p.hole_ratio,
+            staggered=True,
+            solid_uv_box=solid_uv_box,
+            strap_fractions=strap_fracs,
+            slot_v_ratio=slot_v_ratio,
+            solid_v_band=solid_v_band,
+            cell_ok=_cell_ok,
+        )
+        is_perim = (uv[:, 0] < 1e-6) | (uv[:, 0] > 1.0 - 1e-6) | (uv[:, 1] < 1e-6) | (uv[:, 1] > 1.0 - 1e-6)
+        perim_adj = {}
+        all_adj = {}
+        for quad in q:
+            for a, b in ((quad[0], quad[1]), (quad[1], quad[2]), (quad[2], quad[3]), (quad[3], quad[0])):
+                all_adj.setdefault(int(a), set()).add(int(b))
+                all_adj.setdefault(int(b), set()).add(int(a))
+                if is_perim[a] and is_perim[b]:
+                    perim_adj.setdefault(int(a), []).append(int(b))
+                    perim_adj.setdefault(int(b), []).append(int(a))
+        perim_neighbors = {k: list(dict.fromkeys(v)) for k, v in perim_adj.items()}
+        for _ in range(4):
+            new_uv = uv.copy()
+            for vid, nbrs in perim_neighbors.items():
+                if len(nbrs) == 2:
+                    new_uv[vid] = 0.5 * uv[vid] + 0.25 * (uv[nbrs[0]] + uv[nbrs[1]])
+            uv = np.clip(new_uv, 0.0, 1.0)
+
+        raw, points, normals, offsets = map_uv(uv)
+
+        d_real = distances(points, mesh)
+        min_floor = float(p.clearance_mm)
+        deficit = np.clip(np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0), 0.0, 2.2)
+        if np.any(deficit > 0.0):
+            for _ in range(6):
+                new_def = deficit.copy()
+                for vid, nbrs in all_adj.items():
+                    if deficit[vid] > 0.0 or any(deficit[n] > 0.0 for n in nbrs):
+                        vals = [deficit[vid]] + [deficit[n] for n in nbrs]
+                        new_def[vid] = max(deficit[vid] * 0.60, float(np.mean(vals)))
+                deficit = new_def
+            points = points + normals * deficit[:, None]
+            offsets = offsets + deficit
+        inner = _poly(points, q).triangulate()
+        inner.point_data['offset_normal'] = normals
+        inner.point_data['nominal_clearance_mm'] = offsets
+        shell = thicken_patch(inner, normals, p.thickness_mm)
+        sh = stats(shell)
+        if not sh['edge_watertight'] or sh['nonmanifold_edges'] or sh['degenerate_triangles'] or sh['inconsistent_edges'] or sh['components'] != 1:
+            raise DesignProblem('Vỏ mẫu có lỗi topology; cần thay thông số hoặc vùng scan.', fit.roi)
 
     # Separate regular, low-density All-Quad control cage for Fusion 360 Form (T-Spline)
     # Use arc-length parameterization along every row so flat palm / curved wrist quads stay near-square (AR < 3.0)
@@ -797,12 +966,12 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         'quad_faces': int(len(simple_q)),
         'form_available': True,
         'quad_method': 'regular anatomical-coordinate all-quad grid with flared rims for Fusion T-Spline',
-        'perforated_quad_faces': int(len(q)),
+        'perforated_quad_faces': int(len(q)) if q is not None else int(inner.n_cells),
         'ventilation_holes': len(holes),
         'strap_slots': len(slots),
         'grid_tiles': [cols, rows],
         'rim_flare_mm': rim_flare_mm,
-        'template_engine': 'cross-section radial fit, staggered honeycomb-like all-quad panels',
+        'template_engine': 'arc-length 2D Voronoi UV lattice + 4-layer rolled edges' if use_voronoi else 'cross-section radial fit, all-quad panels',
         'hand_notch_depth_mm': p.hand_notch_depth_mm,
         'decimation_sampled_max_mm': float(errors.max()),
         'decimation_sampled_rms_mm': float(np.sqrt(np.mean(errors ** 2))),
@@ -844,10 +1013,15 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
                 ('palm_min', uv[:, 1] >= 0.85),
             )
         },
+        'voronoi_metrics': vor_meta,
         'messages': [
-            f'Mảnh nẹp có {len(holes)} lỗ thoáng tổ ong so le, {len(slots)} khe luồn dây đai và loe mép {rim_flare_mm:.1f} mm chống cấn da.',
+            (
+                f'Mảnh nẹp dùng lưới Voronoi bo góc mật độ biến thiên ({len(holes)} lỗ, gân ≥ {vor_meta["min_rib_mm"]} mm, cách mép ≥ {vor_meta["min_margin_mm"]} mm, {len(slots)} khe dây đai).'
+                if vor_meta and vor_meta.get('min_rib_mm') is not None
+                else f'Mảnh nẹp có {len(holes)} lỗ thoáng, {len(slots)} khe luồn dây đai và loe mép {rim_flare_mm:.1f} mm chống cấn da.'
+            ),
             f'Lưới điều khiển All-Quad đã bù co smoothing PIA (15 vòng, sai số dư {pia_residual_max:.3f} mm; khoảng chừa giới hạn sau smoothing ≥ {d_comp.min():.2f} mm).',
-            'Xuất sẵn STL vỏ kín có độ dày in 3D trực tiếp và lưới nền All-Quad không lỗ (đã bù PIA) cho Autodesk Fusion 360 Form.',
+            'Lưu ý lâm sàng: Không khuyến nghị dùng nẹp cứng khi chi đang phù nề cấp hoặc có nguy cơ sưng tăng; đây là nguyên mẫu nghiên cứu.',
         ],
     }
     # Build external 3D Velcro strap preview bands (piece 1 computes full circumferential routing outside both shells)
@@ -887,7 +1061,7 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         'patch': fit.roi,
         'normals': normals,
         'quad': (simple_points, simple_q),
-        'perforated_quad': (points, q),
+        'perforated_quad': (points, q) if q is not None else (simple_points, simple_q),
         'holes_spec': holes_spec,
         'closure_system': closure_system,
         'strap_meshes': strap_meshes,

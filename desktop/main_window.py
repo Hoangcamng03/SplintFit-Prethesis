@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.9)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v5.0)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,12 +232,12 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.9 • Research Prototype")
+        b = QLabel("Desktop v5.0 • Voronoi + Fusion Form")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
         row1.addStretch()
-        sub = QLabel("Nguyên mẫu nghiên cứu thiết kế nẹp cổ tay–cẳng tay 3D (Chưa kiểm chứng lâm sàng)")
+        sub = QLabel("Nguyên mẫu nghiên cứu nẹp 3D cá thể hóa (Chống chỉ định phù nề cấp • Chưa kiểm chứng lâm sàng)")
         sub.setObjectName("brandSub")
         title_col.addLayout(row1)
         title_col.addWidget(sub)
@@ -658,11 +658,11 @@ class SplintFitStudioWindow(QMainWindow):
         )
         self._add_preset_card(
             lay,
-            "3. Kiểu lưới thoáng khí (Lấy cảm hứng ActivArmor)",
+            "3. Kiểu lưới thoáng khí (Voronoi mật độ biến thiên)",
             "vent",
-            [("honeycomb", "Lưới mở ActivArmor\nThoáng cao, thanh ~5 mm"), ("moderate", "Thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
+            [("honeycomb", "Lưới Voronoi mở\nGân ≥ 4,2 mm, bo góc"), ("moderate", "Voronoi thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
             "honeycomb",
-            subtitle="Lưới lục giác bo tròn mở thoáng tối đa, vẫn giữ khung viền đặc ~8,5 mm & dải đặc ngang khớp cổ tay.",
+            subtitle="Lưới Voronoi thư giãn Lloyd (ô lớn giữa cẳng tay, nhỏ dần về 2 đầu), cách mép ≥ 6,5 mm & giữ đặc cổ tay.",
         )
         self._add_preset_card(
             lay,
@@ -1446,7 +1446,7 @@ class SplintFitStudioWindow(QMainWindow):
                     "side": self.hand_side_combo.currentText(),
                     "source_name": self.source_name,
                     "exported_at": datetime.now().isoformat(timespec="seconds"),
-                    "app": "SplintFit Studio Desktop v4.9",
+                    "app": "SplintFit Studio Desktop v5.0",
                 }
                 exported = export_bundle(target_dir, self.active_mesh, self.build_result, self.last_params, metadata)
             else:

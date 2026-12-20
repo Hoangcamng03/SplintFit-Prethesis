@@ -1,8 +1,10 @@
-# SplintFit Studio (`v4.9`)
+# SplintFit Studio (`v5.0`)
 
-Ứng dụng máy tính Windows độc lập (**PyQt6 + PyVistaQt**, chạy 100% cục bộ offline) hỗ trợ quy trình bán tự động từ **file quét 3D cánh tay** đến **nẹp 2 mảnh lưới mở kiểu ActivArmor (độ dày chuẩn `3,0–4,0 mm`, mặc định `3,5 mm`, bo vát tròn 3D 4 lớp) in 3D trực tiếp**, với **đường viền mặt mu/mặt lòng độc lập chuẩn AO Foundation, cửa ngón cái cong giải phẫu mượt, lọc tự động lỗ biến dạng & báo cáo khoảng chừa theo 4 vùng giải phẫu**, đồng thời xuất **lưới nền All-Quad (`.obj`) đã bù co smoothing PIA** cho **Autodesk Fusion 360 (Form / T-Spline)**.
+Ứng dụng máy tính Windows độc lập (**PyQt6 + PyVistaQt**, chạy 100% cục bộ offline) hỗ trợ quy trình bán tự động từ **file quét 3D cánh tay** đến **nẹp 2 mảnh lưới Voronoi mật độ biến thiên bo góc (kiểu ActivArmor, độ dày `3,0–4,0 mm`, mặc định `3,5 mm`, gân `≥ 4,2 mm`, cách mép `≥ 6,5 mm`, bo vát tròn 3D 4 lớp) in 3D trực tiếp**, với **đường viền mặt mu/mặt lòng độc lập chuẩn AO Foundation**, đồng thời xuất **lưới nền All-Quad (`.obj`) đã bù co smoothing PIA** cho **Autodesk Fusion 360 (Form / T-Spline)**.
 
-## Kết quả trực quan (`v4.9` — Hoàn thiện P0 `GEO-01..GEO-07` trên `Artec3D_Eva_Arm_arm.stl`)
+> **Lưu ý lâm sàng:** Nguyên mẫu nghiên cứu — **chống chỉ định sử dụng cho chi đang phù nề cấp** hoặc có nguy cơ sưng tăng; chưa kiểm chứng lâm sàng.
+
+## Kết quả trực quan (`v5.0` — Lưới Voronoi mật độ biến thiên trên `Artec3D_Eva_Arm_arm.stl`)
 
 | Mặt mu bàn tay (Vành lỗ ngón cái đặc chắc) | Mặt lòng bàn tay (Thanh ôm lòng kín khít) |
 | :---: | :---: |
@@ -25,7 +27,7 @@
 ```text
 SplintFit-Prethesis/
 ├── README.md                  # Trang chủ & tổng quan dự án
-├── LABNOTE.md                 # Nhật ký phát triển (Mốc 1 → Mốc 23)
+├── LABNOTE.md                 # Nhật ký phát triển (Mốc 1 → Mốc 24)
 ├── AGENTS.md                  # Quy tắc kiểm thử & giữ kho gọn sạch
 ├── START_STUDIO.bat           # Khởi chạy nhanh trên Windows
 ├── desktop/                   # Giao diện Windows gốc (PyQt6 + PyVistaQt)
@@ -37,7 +39,7 @@ SplintFit-Prethesis/
 │   ├── MULTI_HAND_BENCHMARK.md   # Báo cáo kiểm thử đa dáng tay (6 mẫu / 7 ca)
 │   ├── STRESS_TEST_REPORT.md  # Báo cáo kiểm thử độ bền 9 kịch bản
 │   ├── PRETHESIS_REPORT_OUTLINE.md # Dàn ý báo cáo Pre-thesis
-│   └── images/                # Ảnh chụp kiểm chứng bản mới nhất (v4.9)
+│   └── images/                # Ảnh chụp kiểm chứng bản mới nhất (v5.0)
 ├── sample_data/               # File quét mẫu thử nghiệm
 └── tests/                     # Unit test hồi quy & benchmark độ bền
 ```
