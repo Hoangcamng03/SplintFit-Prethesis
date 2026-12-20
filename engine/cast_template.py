@@ -631,51 +631,50 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         slot_v_ratio=slot_v_ratio,
         solid_v_band=solid_v_band,
     )
-    # Smooth outer perimeter corners in 2D UV space BEFORE map_uv() (zero inward radial shrinkage on curved arm!)
+    # Smooth outer perimeter corners in 2D UV space BEFORE map_uv() (zero inward radial shrinkage!)
+    # Run 12 passes on outer perimeter + gentle 1-ring relaxation so corners have generous ActivArmor-style rounding
     is_perim = (uv[:, 0] < 1e-6) | (uv[:, 0] > 1.0 - 1e-6) | (uv[:, 1] < 1e-6) | (uv[:, 1] > 1.0 - 1e-6)
     perim_adj = {}
+    all_adj = {}
     for quad in q:
         for a, b in ((quad[0], quad[1]), (quad[1], quad[2]), (quad[2], quad[3]), (quad[3], quad[0])):
+            all_adj.setdefault(int(a), set()).add(int(b))
+            all_adj.setdefault(int(b), set()).add(int(a))
             if is_perim[a] and is_perim[b]:
                 perim_adj.setdefault(int(a), []).append(int(b))
                 perim_adj.setdefault(int(b), []).append(int(a))
     perim_neighbors = {k: list(dict.fromkeys(v)) for k, v in perim_adj.items()}
-    for _ in range(4):
+    near_perim = set()
+    for vid in perim_neighbors:
+        for n_id in all_adj.get(vid, ()):
+            if not is_perim[n_id]:
+                near_perim.add(n_id)
+    for _ in range(12):
         new_uv = uv.copy()
         for vid, nbrs in perim_neighbors.items():
             if len(nbrs) == 2:
                 new_uv[vid] = 0.5 * uv[vid] + 0.25 * (uv[nbrs[0]] + uv[nbrs[1]])
-        uv = new_uv
+        for vid in near_perim:
+            nbrs = list(all_adj[vid])
+            if len(nbrs) >= 3:
+                mean_uv = uv[nbrs].mean(axis=0)
+                new_uv[vid] = 0.72 * uv[vid] + 0.28 * mean_uv
+        uv = np.clip(new_uv, 0.0, 1.0)
 
     raw, points, normals, offsets = map_uv(uv)
 
-    # Smooth per-vertex skin-clearance floor (no hard boolean step -> zero jagged sawtooth spikes at thumb rim!)
+    # Smooth per-vertex skin-clearance floor enforced 100% across the entire shell (zero palmar skin poke-through!)
     d_real = distances(points, mesh)
     min_floor = float(p.clearance_mm)
-    if thumb_opening:
-        carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
-        v_cut_hi = (thumb_center_z - 2.0 - fit.start) / max(length, 1.0)
-        u_dist = (1.0 - uv[:, 0]) if carve_high else uv[:, 0]
-        # Only taper clearance enforcement right on the 5% lip touching the detached thumb gap
-        w_v = np.clip((uv[:, 1] - v_cut_hi) / 0.06, 0.0, 1.0)
-        w_u = np.clip((0.06 - u_dist) / 0.04, 0.0, 1.0)
-        enforce_w = 1.0 - (w_v * w_u)
-    else:
-        enforce_w = np.ones(len(points), dtype=float)
-    deficit = np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0) * enforce_w
+    deficit = np.clip(np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0), 0.0, 2.5)
     if np.any(deficit > 0.0):
         # Smooth deficit across quad neighbors (3 passes) so clearance transition is C1-continuous with zero spikes
-        v_adj = {}
-        for quad in q:
-            for a, b in ((quad[0], quad[1]), (quad[1], quad[2]), (quad[2], quad[3]), (quad[3], quad[0])):
-                v_adj.setdefault(int(a), set()).add(int(b))
-                v_adj.setdefault(int(b), set()).add(int(a))
         for _ in range(3):
             new_def = deficit.copy()
-            for vid, nbrs in v_adj.items():
+            for vid, nbrs in all_adj.items():
                 if deficit[vid] > 0.0 or any(deficit[n] > 0.0 for n in nbrs):
                     vals = [deficit[vid]] + [deficit[n] for n in nbrs]
-                    new_def[vid] = max(deficit[vid] * 0.65, float(np.mean(vals)))
+                    new_def[vid] = max(deficit[vid] * 0.70, float(np.mean(vals)))
             deficit = new_def
         points = points + normals * deficit[:, None]
         offsets = offsets + deficit

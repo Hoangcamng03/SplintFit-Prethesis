@@ -551,16 +551,80 @@ def tri_to_quads(mesh):
 
 
 def thicken_patch(inner, normals, thickness):
+    """Extrude inner surface to a watertight solid with 3D rolled/beveled medical edges (inner & outer lips)."""
     f = triangles(inner)
     n = inner.n_points
-    pts = np.vstack((inner.points, inner.points + normals*thickness))
+    p0 = np.asarray(inner.points, dtype=float)
+    nrm = np.asarray(normals, dtype=float)
     directed, _, inv, counts = edge_data(f)
     boundary = directed[counts[inv] == 1]
-    # Inner has reversed normals; outer has the oriented source normals.
-    out = [f[:, ::-1], f+n]
-    if len(boundary):
-        a, b = boundary.T
-        out.extend((np.column_stack((a, b, b+n)), np.column_stack((a, b+n, a+n))))
+
+    if len(boundary) == 0:
+        pts = np.vstack((p0, p0 + nrm * thickness))
+        faces = np.vstack([f[:, ::-1], f + n])
+        return pv.PolyData(pts, np.column_stack((np.full(len(faces), 3), faces)).ravel())
+
+    # Compute inward surface-tangent direction at each boundary vertex for smooth 3D rolled edges
+    b_verts = np.unique(boundary)
+    b_set = set(int(v) for v in b_verts)
+    nbrs = {int(v): [] for v in b_verts}
+    for tri in f:
+        for i in range(3):
+            vi = int(tri[i])
+            if vi in b_set:
+                for j in (tri[(i + 1) % 3], tri[(i + 2) % 3]):
+                    if int(j) not in b_set:
+                        nbrs[vi].append(int(j))
+
+    inset_vec = np.zeros_like(p0)
+    min_edge_len = np.full(n, 1e9, dtype=float)
+    for tri in f:
+        for i in range(3):
+            vi, vj = int(tri[i]), int(tri[(i + 1) % 3])
+            el = float(np.linalg.norm(p0[vj] - p0[vi]))
+            if el < min_edge_len[vi]:
+                min_edge_len[vi] = el
+            if el < min_edge_len[vj]:
+                min_edge_len[vj] = el
+
+    for vi, inside_list in nbrs.items():
+        if not inside_list:
+            continue
+        target = p0[inside_list].mean(axis=0)
+        d = target - p0[vi]
+        d = d - nrm[vi] * float(d @ nrm[vi])
+        dn = float(np.linalg.norm(d))
+        if dn > 1e-6:
+            # Cap bevel inset strictly at 25% of shortest adjacent edge so triangles NEVER fold or degenerate
+            max_in = min(0.42, 0.25 * min_edge_len[vi])
+            inset_vec[vi] = (d / dn) * max_in
+
+    # 4-layer rolled-edge profile: inner lip (beveled) -> mid-lower (full) -> mid-upper (full) -> outer lip (beveled)
+    p_inner = p0 + inset_vec * 0.75
+    p_outer = p0 + nrm * thickness + inset_vec * 1.0
+
+    # Create compact vertex indices for the two full-width mid-wall rings along boundary vertices only
+    b_map = {int(v): idx for idx, v in enumerate(b_verts)}
+    nb = len(b_verts)
+    p_mid1 = p0[b_verts] + nrm[b_verts] * (0.18 * thickness)
+    p_mid2 = p0[b_verts] + nrm[b_verts] * (0.82 * thickness)
+
+    pts = np.vstack((p_inner, p_outer, p_mid1, p_mid2))
+    out = [f[:, ::-1], f + n]
+
+    a_orig, b_orig = boundary.T
+    a_m1 = np.array([2 * n + b_map[int(v)] for v in a_orig], dtype=np.int64)
+    b_m1 = np.array([2 * n + b_map[int(v)] for v in b_orig], dtype=np.int64)
+    a_m2 = a_m1 + nb
+    b_m2 = b_m1 + nb
+
+    # Strip 1: inner_bevel -> mid1
+    out.extend((np.column_stack((a_orig, b_orig, b_m1)), np.column_stack((a_orig, b_m1, a_m1))))
+    # Strip 2: mid1 -> mid2
+    out.extend((np.column_stack((a_m1, b_m1, b_m2)), np.column_stack((a_m1, b_m2, a_m2))))
+    # Strip 3: mid2 -> outer_bevel
+    out.extend((np.column_stack((a_m2, b_m2, b_orig + n)), np.column_stack((a_m2, b_orig + n, a_orig + n))))
+
     faces = np.vstack(out)
     return pv.PolyData(pts, np.column_stack((np.full(len(faces), 3), faces)).ravel())
 
