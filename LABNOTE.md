@@ -15,6 +15,7 @@
 Tiếp thu đầy đủ đánh giá chi tiết về chất lượng lâm sàng vùng bàn tay–cửa ngón cái và triển khai đồng bộ toàn bộ 7 hạng mục ưu tiên **P0 (`GEO-01 → GEO-07`)** trên lõi hình học hiện hành ([cast_template.py](file:///D:/SplintFit3D/App/engine/cast_template.py), [geometry.py](file:///D:/SplintFit3D/App/engine/geometry.py)):
 1. **`GEO-01` & `GEO-02` — Cửa mở ngón cái cong giải phẫu mượt & xóa phần nhô bất thường:**
    - Thay thế cầu nhựa mảnh dễ sinh mỏm nhọn/mỏm đen kẽ ngón cái bằng **đường mở cong bậc C² liên tục** từ nếp cổ tay vòng qua gốc ngón cái và nối mượt lên biên bàn tay; kết hợp **3× độ phân giải dọc (`nv = 12`)** và **bo vát tròn 3D 4 lớp (`3D Rolled Edges`)** ở cả mép trong tiếp xúc da lẫn mép ngoài.
+   - Siết chặt độ ôm giải phẫu vùng cổ tay–bàn tay (bỏ cộng dồn offset phồng `wrist_relief 0,7 + thumb_flare 1,4` và giảm `gaussian sigma 1,4 → 0,55`): **95% toàn bộ mặt trong nẹp ôm đều sát da trong khoảng `2,02–2,28 mm`** (`real_min = 1,29–1,39 mm`, xóa sạch tai nhựa loe ở cạnh ngón út).
 2. **`GEO-03` — Đường viền đầu xa độc lập Mặt mu (`Dorsal`) vs. Mặt lòng (`Volar`) theo AO Foundation:**
    - **Mặt mu (`Dorsal trimline`):** Dừng gọn ngay dưới các khớp bàn–ngón tay (MCP), vát nhẹ `10 mm` về phía trụ (ngón út).
    - **Mặt lòng (`Volar trimline`):** Hạ thấp hơn mặt mu (`7 mm` giữa lòng bàn tay — dưới nếp gấp lòng bàn tay xa để người đeo nắm tay tự do) và bo cong hạ `14 mm` quanh gò ngón cái (*thenar eminence*), gặp khớp tuyệt đối với mặt mu tại cạnh ngón út (`10 mm`) để xóa sạch tai nhựa thừa.

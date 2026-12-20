@@ -235,8 +235,8 @@ class ScanFit:
                         r_bridge = (1.0 - alpha) * r_lo + alpha * r_hi
                         # Smoothly cap the 22 mm thumb-shaft cliff at z_split so no razor-sharp horizontal flap forms
                         self.radii[k] = (1.0 - sec_w) * self.radii[k] + sec_w * np.minimum(self.radii[k], r_bridge + 1.5)
-            # Strictly outer-envelope smoothing: NEVER shrink inward into wrist/styloid/palm skin!
-            smooth_r = gaussian_filter1d(self.radii, sigma=1.4, axis=0, mode='nearest')
+            # Ultra-gentle noise smoothing (sigma=0.55) so the splint hugs the true anatomical wrist/ulnar waist tightly!
+            smooth_r = gaussian_filter1d(self.radii, sigma=0.55, axis=0, mode='nearest')
             self.radii = np.maximum(self.radii, smooth_r)
         self.interp = RegularGridInterpolator((zs, self.theta), self.radii, bounds_error=True)
         self.radius_min = float(self.radii.min())
@@ -573,25 +573,18 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         raw, normals = fit.points_normals(theta, z)
         offsets = np.full(len(raw), p.clearance_mm + p.padding_mm)
 
-        # Gentle proximal rim flare + subtle distal lip flare (never flares out into empty air at ulnar corner!)
+        # Tight anatomical contour fit: gentle proximal flare only; minimal distal/thumb lip (3D rolled bevel handles edge comfort)
         if rim_flare_mm > 0:
             v = uv[:, 1]
-            band = min(0.15, 16.0 / max(length, 40.0))
+            band = min(0.12, 12.0 / max(length, 40.0))
             prox_flare = np.maximum(0.0, 1.0 - v / band) ** 2
             dist_flare = np.maximum(0.0, 1.0 - (1.0 - v) / band) ** 2
-            dist_scale = 0.45 if thumb_opening else 1.0
-            offsets += rim_flare_mm * (prox_flare + dist_scale * dist_flare)
-        # Anatomical wrist-zone comfort relief (+0.7 mm Gaussian cushion around radial/ulnar styloid & wrist crease)
+            dist_scale = 0.18 if thumb_opening else 0.55
+            offsets += min(rim_flare_mm, 1.2) * prox_flare + (rim_flare_mm * dist_scale) * dist_flare
+        # Subtle styloid comfort cushion (+0.25 mm) — enough to ease bony prominence without loosening wrist immobilization
         z_wrist_est = (fit.end - 44.0) if thumb_opening else (fit.end - 18.0)
-        wrist_relief = 0.7 * np.exp(-((z - z_wrist_est) / 22.0) ** 2)
+        wrist_relief = 0.25 * np.exp(-((z - z_wrist_est) / 18.0) ** 2)
         offsets += wrist_relief
-        if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
-            half_h = max(12.0, 0.5 * thumb_height_mm)
-            arch_z = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / (half_h + 6.0)) ** 2) ** 2
-            carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
-            u_dist = (1.0 - uv[:, 0]) if carve_high else uv[:, 0]
-            edge_w = np.maximum(0.0, 1.0 - u_dist / 0.22) ** 2
-            offsets += 1.4 * arch_z * edge_w
 
         for relief in p.reliefs or []:
             point = np.asarray(relief['point'])
