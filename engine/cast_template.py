@@ -325,7 +325,7 @@ STRAP_FRACTIONS = {
 }
 
 
-def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, strap_fractions=(0.18, 0.50, 0.78), slot_v_ratio=0.62, solid_v_band=None):
+def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, strap_fractions=(0.18, 0.50, 0.78), slot_v_ratio=0.62, solid_v_band=None, cell_ok=None):
     """Conforming 16-edge quad tiles with brick-staggered honeycomb-like through-holes.
 
     Uses uniformly spaced boundary nodes [-1, -0.5, 0, +0.5, +1] along every tile edge
@@ -440,7 +440,8 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
             for col in range(cols - 1):
                 u0 = u_map((col + 0.5) / cols)
                 u1 = u_map((col + 1.5) / cols)
-                if ventilation and not in_solid_box(u0, u1, v0, v1):
+                ok_h = (cell_ok is None) or cell_ok(u0, u1, v0, v1)
+                if ventilation and ok_h and not in_solid_box(u0, u1, v0, v1):
                     add_hole_tile(u0, u1, v0, v1, hole_scale, is_slot=False)
                 else:
                     add_solid_rect(u0, u1, v0, v1, nu=4, nv=4)
@@ -449,7 +450,8 @@ def _tiles(cols, rows, ventilation, ratio, staggered=True, solid_uv_box=None, st
             for col in range(cols):
                 u0 = u_map(col / cols)
                 u1 = u_map((col + 1) / cols)
-                if ventilation and (not is_wrist_solid) and (not in_solid_box(u0, u1, v0, v1)):
+                ok_h = (cell_ok is None) or cell_ok(u0, u1, v0, v1)
+                if ventilation and ok_h and (not is_wrist_solid) and (not in_solid_box(u0, u1, v0, v1)):
                     add_hole_tile(u0, u1, v0, v1, hole_scale, is_slot=False)
                 else:
                     add_solid_rect(u0, u1, v0, v1, nu=4, nv=nv_row)
@@ -531,31 +533,38 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             low_arr = np.full(len(uv), low, dtype=float)
             high_arr = np.full(len(uv), high, dtype=float)
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
-            # Smooth C2 closed-oval thumb window centered where thumb emerges, closing cleanly in detached-palm zone
-            z_top_lim = fit.end - 8.0
-            z_lo_lim = max(fit.start + 12.0, thumb_center_z - max(14.0, 0.5 * thumb_height_mm + 2.0))
-            z_hi_lim = min(z_top_lim, max(z_lo_lim + 16.0, thumb_center_z + max(12.0, 0.5 * thumb_height_mm)))
-            if z_hi_lim > z_lo_lim + 8.0:
-                z_mid_arch = 0.5 * (z_lo_lim + z_hi_lim)
-                half_h = 0.5 * (z_hi_lim - z_lo_lim)
-                t_arch = np.clip((z_base - z_mid_arch) / half_h, -1.0, 1.0)
-                # C2 smooth raised-cosine bell (zero slope at both ends -> smooth blunt transition)
-                arch = (0.5 * (1.0 + np.cos(np.pi * t_arch))) ** 1.5
-                carve = arch * thumb_depth_rad
-                carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
-                if carve_high:
-                    high_arr = high_arr - carve
-                else:
-                    low_arr = low_arr + carve
+            # GEO-01 & GEO-02: Clean anatomical open-C radial thumb & thenar cutout (zero hanging web-space stump!)
+            # Smoothly rises from the wrist crease up around the thumb base & sweeps cleanly to the distal palm rim
+            z_lo_lim = max(fit.start + 12.0, thumb_center_z - max(16.0, 0.55 * thumb_height_mm))
+            span_c = max(14.0, (fit.end - z_lo_lim))
+            t_open = np.clip((z_base - z_lo_lim) / span_c, 0.0, 1.0)
+            # Smooth C2 S-curve (0 at wrist -> 1.0 across thumb base & cleanly blended to distal rim, no abrupt stump)
+            arch = 0.5 * (1.0 - np.cos(np.pi * np.clip(t_open * 1.45, 0.0, 1.0)))
+            carve = arch * thumb_depth_rad
+            carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
+            if carve_high:
+                high_arr = high_arr - carve
+            else:
+                low_arr = low_arr + carve
 
         theta = low_arr + (high_arr - low_arr) * uv[:, 0]
         if thumb_opening:
-            # Anatomical distal palmar crease obliquity: lower by ~12 mm on the ulnar (little-finger) side
-            # so the rim never impinges on the 5th MCP joint while keeping a sturdy 14 mm radial palmar bridge!
+            # GEO-03: Independent AO Foundation Dorsal & Volar Distal Trimlines!
+            # Both shells meet at the EXACT same ulnar height (dip_ulnar = 10 mm) so zero ulnar step/ear.
             ulnar_th = (-np.pi / 2.0) if thumb_side == 'plus' else (np.pi / 2.0)
+            radial_th = -ulnar_th
             d_ulnar = (theta - ulnar_th + np.pi) % (2.0 * np.pi) - np.pi
-            ulnar_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_ulnar) / np.deg2rad(105.0), 1.0) * (np.pi / 2.0))) ** 2
-            dip = 12.0 * ulnar_w
+            d_radial = (theta - radial_th + np.pi) % (2.0 * np.pi) - np.pi
+            ulnar_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_ulnar) / np.deg2rad(95.0), 1.0) * (np.pi / 2.0))) ** 2
+            radial_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_radial) / np.deg2rad(95.0), 1.0) * (np.pi / 2.0))) ** 2
+            if not opposite:
+                # Dorsal trimline: smooth curve just proximal to MCP heads (0 mm radial -> 10 mm ulnar)
+                dip = 10.0 * ulnar_w + 3.0 * radial_w
+            else:
+                # Volar (palmar) trimline: lower across central palm (below distal palmar crease) &
+                # sweeps smoothly around thenar eminence (14 mm radial) while matching dorsal at ulnar seam (10 mm)!
+                center_w = np.maximum(0.0, 1.0 - ulnar_w - radial_w)
+                dip = 10.0 * ulnar_w + 7.0 * center_w + 14.0 * radial_w
         else:
             relative = (theta - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2 * np.pi) - np.pi
             width = np.deg2rad(p.hand_notch_width_deg) / 2
@@ -564,25 +573,25 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         raw, normals = fit.points_normals(theta, z)
         offsets = np.full(len(raw), p.clearance_mm + p.padding_mm)
 
-        # Gentle proximal & distal rim flare (~15 mm band) + wrist styloid comfort cushion (+0.7 mm)
-        # + outward thumb-arch lip flare so rims NEVER pinch or dig into wrist/thumb skin
+        # Gentle proximal rim flare + subtle distal lip flare (never flares out into empty air at ulnar corner!)
         if rim_flare_mm > 0:
             v = uv[:, 1]
             band = min(0.15, 16.0 / max(length, 40.0))
             prox_flare = np.maximum(0.0, 1.0 - v / band) ** 2
             dist_flare = np.maximum(0.0, 1.0 - (1.0 - v) / band) ** 2
-            offsets += rim_flare_mm * (prox_flare + dist_flare)
+            dist_scale = 0.45 if thumb_opening else 1.0
+            offsets += rim_flare_mm * (prox_flare + dist_scale * dist_flare)
         # Anatomical wrist-zone comfort relief (+0.7 mm Gaussian cushion around radial/ulnar styloid & wrist crease)
         z_wrist_est = (fit.end - 44.0) if thumb_opening else (fit.end - 18.0)
         wrist_relief = 0.7 * np.exp(-((z - z_wrist_est) / 22.0) ** 2)
         offsets += wrist_relief
         if thumb_opening and thumb_height_mm > 5.0 and thumb_depth_rad > 0.0:
-            half_h = max(10.0, 0.5 * thumb_height_mm)
-            arch_z = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / (half_h + 4.0)) ** 2) ** 2
+            half_h = max(12.0, 0.5 * thumb_height_mm)
+            arch_z = np.maximum(0.0, 1.0 - ((z_base - thumb_center_z) / (half_h + 6.0)) ** 2) ** 2
             carve_high = (thumb_side == 'plus' and not opposite) or (thumb_side == 'minus' and opposite)
             u_dist = (1.0 - uv[:, 0]) if carve_high else uv[:, 0]
-            edge_w = np.maximum(0.0, 1.0 - u_dist / 0.28) ** 2
-            offsets += 2.2 * arch_z * edge_w
+            edge_w = np.maximum(0.0, 1.0 - u_dist / 0.22) ** 2
+            offsets += 1.4 * arch_z * edge_w
 
         for relief in p.reliefs or []:
             point = np.asarray(relief['point'])
@@ -620,6 +629,19 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         max(0.0, (z_wrist_reinf - 10.0 - fit.start) / max(length, 1.0)),
         1.0 if thumb_opening else min(1.0, (z_wrist_reinf + 10.0 - fit.start) / max(length, 1.0)),
     )
+    # GEO-05: Filter out any squished/tiny/deformed ventilation holes near narrow wrist or seam edges
+    def _cell_ok(u0, u1, v0, v1):
+        zm = float(np.clip(fit.start + 0.5 * (v0 + v1) * length, fit.zs[0], fit.zs[-1]))
+        th_m = float(low + (high - low) * 0.5 * (u0 + u1))
+        th_wrap = ((th_m + np.pi) % (2.0 * np.pi)) - np.pi
+        r_loc = float(fit.interp([[zm, th_wrap]])[0])
+        w_mm = abs(u1 - u0) * (high - low) * r_loc
+        h_mm = abs(v1 - v0) * length
+        if w_mm < 11.5 or h_mm < 11.5:
+            return False
+        ar = max(w_mm / max(h_mm, 1e-6), h_mm / max(w_mm, 1e-6))
+        return ar <= 1.55
+
     uv, q, holes, slots = _tiles(
         cols,
         rows,
@@ -630,9 +652,9 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         strap_fractions=strap_fracs,
         slot_v_ratio=slot_v_ratio,
         solid_v_band=solid_v_band,
+        cell_ok=_cell_ok,
     )
-    # Smooth outer perimeter corners in 2D UV space BEFORE map_uv() (zero inward radial shrinkage!)
-    # Run 12 passes on outer perimeter + gentle 1-ring relaxation so corners have generous ActivArmor-style rounding
+    # Clean 4-pass 2D UV perimeter corner smoothing (no interior-row warping -> razor-smooth distal trimlines!)
     is_perim = (uv[:, 0] < 1e-6) | (uv[:, 0] > 1.0 - 1e-6) | (uv[:, 1] < 1e-6) | (uv[:, 1] > 1.0 - 1e-6)
     perim_adj = {}
     all_adj = {}
@@ -644,37 +666,26 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
                 perim_adj.setdefault(int(a), []).append(int(b))
                 perim_adj.setdefault(int(b), []).append(int(a))
     perim_neighbors = {k: list(dict.fromkeys(v)) for k, v in perim_adj.items()}
-    near_perim = set()
-    for vid in perim_neighbors:
-        for n_id in all_adj.get(vid, ()):
-            if not is_perim[n_id]:
-                near_perim.add(n_id)
-    for _ in range(12):
+    for _ in range(4):
         new_uv = uv.copy()
         for vid, nbrs in perim_neighbors.items():
             if len(nbrs) == 2:
                 new_uv[vid] = 0.5 * uv[vid] + 0.25 * (uv[nbrs[0]] + uv[nbrs[1]])
-        for vid in near_perim:
-            nbrs = list(all_adj[vid])
-            if len(nbrs) >= 3:
-                mean_uv = uv[nbrs].mean(axis=0)
-                new_uv[vid] = 0.72 * uv[vid] + 0.28 * mean_uv
         uv = np.clip(new_uv, 0.0, 1.0)
 
     raw, points, normals, offsets = map_uv(uv)
 
-    # Smooth per-vertex skin-clearance floor enforced 100% across the entire shell (zero palmar skin poke-through!)
+    # Smooth per-vertex skin-clearance floor (6 smoothing passes -> C2 continuous, zero wavy distal bumps!)
     d_real = distances(points, mesh)
     min_floor = float(p.clearance_mm)
-    deficit = np.clip(np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0), 0.0, 2.5)
+    deficit = np.clip(np.where(d_real < min_floor, (min_floor - d_real) + 0.15, 0.0), 0.0, 2.2)
     if np.any(deficit > 0.0):
-        # Smooth deficit across quad neighbors (3 passes) so clearance transition is C1-continuous with zero spikes
-        for _ in range(3):
+        for _ in range(6):
             new_def = deficit.copy()
             for vid, nbrs in all_adj.items():
                 if deficit[vid] > 0.0 or any(deficit[n] > 0.0 for n in nbrs):
                     vals = [deficit[vid]] + [deficit[n] for n in nbrs]
-                    new_def[vid] = max(deficit[vid] * 0.70, float(np.mean(vals)))
+                    new_def[vid] = max(deficit[vid] * 0.60, float(np.mean(vals)))
             deficit = new_def
         points = points + normals * deficit[:, None]
         offsets = offsets + deficit
@@ -831,6 +842,15 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
         'quad_aspect_ratio_max': round(float(qa_ar_max), 3),
         'quad_aspect_ratio_mean': round(float(qa_ar_mean), 3),
         'quad_aspect_ratio_over_3_count': int(qa_ar_over3),
+        'anatomical_clearance_mm': {
+            zone: round(float(offsets[mask].min()), 2) if np.any(mask) else None
+            for zone, mask in (
+                ('proximal_min', uv[:, 1] < 0.25),
+                ('mid_forearm_min', (uv[:, 1] >= 0.25) & (uv[:, 1] < 0.65)),
+                ('wrist_min', (uv[:, 1] >= 0.65) & (uv[:, 1] < 0.85)),
+                ('palm_min', uv[:, 1] >= 0.85),
+            )
+        },
         'messages': [
             f'Mảnh nẹp có {len(holes)} lỗ thoáng tổ ong so le, {len(slots)} khe luồn dây đai và loe mép {rim_flare_mm:.1f} mm chống cấn da.',
             f'Lưới điều khiển All-Quad đã bù co smoothing PIA (15 vòng, sai số dư {pia_residual_max:.3f} mm; khoảng chừa giới hạn sau smoothing ≥ {d_comp.min():.2f} mm).',

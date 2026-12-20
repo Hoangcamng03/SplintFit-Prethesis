@@ -169,7 +169,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.8)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v4.9)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v4.8 • Research Prototype")
+        b = QLabel("Desktop v4.9 • Research Prototype")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -1446,7 +1446,7 @@ class SplintFitStudioWindow(QMainWindow):
                     "side": self.hand_side_combo.currentText(),
                     "source_name": self.source_name,
                     "exported_at": datetime.now().isoformat(timespec="seconds"),
-                    "app": "SplintFit Studio Desktop v4.8",
+                    "app": "SplintFit Studio Desktop v4.9",
                 }
                 exported = export_bundle(target_dir, self.active_mesh, self.build_result, self.last_params, metadata)
             else:

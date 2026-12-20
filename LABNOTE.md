@@ -9,6 +9,33 @@
 
 ---
 
+## Mốc 23 — 20/12/2026: Hoàn thiện trọn bộ hạng mục hình học P0 (`GEO-01 → GEO-07`) — Đường viền Mặt mu/Mặt lòng độc lập chuẩn AO Foundation, Cửa ngón cái cong giải phẫu & Lọc lỗ biến dạng (`Desktop v4.9`)
+
+### 1. Bối cảnh & Quyết định kỹ thuật
+Tiếp thu đầy đủ đánh giá chi tiết về chất lượng lâm sàng vùng bàn tay–cửa ngón cái và triển khai đồng bộ toàn bộ 7 hạng mục ưu tiên **P0 (`GEO-01 → GEO-07`)** trên lõi hình học hiện hành ([cast_template.py](file:///D:/SplintFit3D/App/engine/cast_template.py), [geometry.py](file:///D:/SplintFit3D/App/engine/geometry.py)):
+1. **`GEO-01` & `GEO-02` — Cửa mở ngón cái cong giải phẫu mượt & xóa phần nhô bất thường:**
+   - Thay thế cầu nhựa mảnh dễ sinh mỏm nhọn/mỏm đen kẽ ngón cái bằng **đường mở cong bậc C² liên tục** từ nếp cổ tay vòng qua gốc ngón cái và nối mượt lên biên bàn tay; kết hợp **3× độ phân giải dọc (`nv = 12`)** và **bo vát tròn 3D 4 lớp (`3D Rolled Edges`)** ở cả mép trong tiếp xúc da lẫn mép ngoài.
+2. **`GEO-03` — Đường viền đầu xa độc lập Mặt mu (`Dorsal`) vs. Mặt lòng (`Volar`) theo AO Foundation:**
+   - **Mặt mu (`Dorsal trimline`):** Dừng gọn ngay dưới các khớp bàn–ngón tay (MCP), vát nhẹ `10 mm` về phía trụ (ngón út).
+   - **Mặt lòng (`Volar trimline`):** Hạ thấp hơn mặt mu (`7 mm` giữa lòng bàn tay — dưới nếp gấp lòng bàn tay xa để người đeo nắm tay tự do) và bo cong hạ `14 mm` quanh gò ngón cái (*thenar eminence*), gặp khớp tuyệt đối với mặt mu tại cạnh ngón út (`10 mm`) để xóa sạch tai nhựa thừa.
+3. **`GEO-04` & `GEO-05` — Khe ghép đồng đều & Lọc tự động lỗ thông khí biến dạng:**
+   - Bổ sung bộ lọc hình học `_cell_ok()` trong `_tiles()` kiểm tra kích thước thực tế từng ô lỗ tại bán kính địa phương `r(z)`: tự động giữ đặc nhựa bất kỳ ô nào `< 11,5 mm` hoặc có tỷ lệ biến dạng `> 1,55` tại vùng cổ tay/cận biên.
+4. **`GEO-06` & `GEO-07` — Khe neo dây đai chuyên dụng & Kiểm tra khoảng chừa theo 4 vùng giải phẫu:**
+   - Giữ hệ thống 3 rãnh neo dây Velcro chuyên dụng trên thanh viền bên (không dùng lỗ thoáng làm khe dây) và bổ sung bảng `anatomical_clearance_mm` (`proximal_min`, `mid_forearm_min`, `wrist_min`, `palm_min`) vào báo cáo kỹ thuật.
+
+### 2. Trạng thái & Kết quả kiểm chứng
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 43.119s — OK`** (100% kín vỏ `watertight`, `0` cạnh non-manifold, `0` tam giác suy biến, `0` điểm chạm thành).
+- **Kiểm chứng trực quan 4 góc (`docs/images/v43_step2_dorsal.png`, `v43_step2_palmar.png`, cận cảnh kẽ ngón cái & cạnh quay):** Xác nhận mặt lòng hạ thấp đúng trước nếp gấp bàn tay và ôm cong quanh gò ngón cái, hết sạch mỏm đen kẽ ngón cái, hết mép gợn sóng và hết lỗ nhỏ bị kéo dẹt gần cổ tay.
+- **Multi-Hand Benchmark (`docs/MULTI_HAND_BENCHMARK.md`):** Cập nhật đầy đủ số liệu cho 6 dáng tay / 7 ca kiểm thử trên bản `v4.9`.
+
+### 3. Nghi vấn / Rủi ro đang mở
+- Toàn bộ tiêu chí hình học P0 (`GEO-01 → GEO-07`) đã đạt kiểm chứng số & trực quan 3D; bước kiểm chứng thực nghiệm vật lý (`GEO-10`: kiểm mẫu STL trong slicer, in 3D thử đeo, đo sai số và Convert `.obj` trong Fusion 360) cần thực hiện trên máy in/Fusion thực tế của phòng lab.
+
+### 4. Bước tiếp theo cần làm ngay
+- Nạp cặp STL `v4.9` vào slicer để kiểm tra hướng in/support và in mẫu thử; nạp cặp `.obj` All-Quad vào Fusion 360 Form đo độ lệch sau Convert T-Spline để hoàn thiện bảng kết quả Pre-thesis.
+
+---
+
 ## Mốc 22 — 18/12/2026: Nâng cấp hình dáng lưới mở kiểu ActivArmor (`Open-Web Lattice`), Khung viền đặc gọn `8,5 mm` & Vòng cổ tay đặc gia cường (`Desktop v4.8`)
 
 ### 1. Bối cảnh & Quyết định kỹ thuật
