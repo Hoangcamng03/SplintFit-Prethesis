@@ -555,16 +555,17 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             radial_th = -ulnar_th
             d_ulnar = (theta - ulnar_th + np.pi) % (2.0 * np.pi) - np.pi
             d_radial = (theta - radial_th + np.pi) % (2.0 * np.pi) - np.pi
-            ulnar_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_ulnar) / np.deg2rad(95.0), 1.0) * (np.pi / 2.0))) ** 2
+            ulnar_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_ulnar) / np.deg2rad(85.0), 1.0) * (np.pi / 2.0))) ** 2
             radial_w = np.maximum(0.0, np.cos(np.minimum(np.abs(d_radial) / np.deg2rad(95.0), 1.0) * (np.pi / 2.0))) ** 2
             if not opposite:
-                # Dorsal trimline: smooth curve just proximal to MCP heads (0 mm radial -> 10 mm ulnar)
-                dip = 10.0 * ulnar_w + 3.0 * radial_w
+                # Dorsal trimline: smooth arch peaking below 3rd/4th MCP, tapering cleanly to 10 mm ulnar & 8.5 mm radial web space
+                # (eliminates any dark dorsal corner peeking out behind the 1st web space on palmar view)
+                dip = 10.0 * ulnar_w + 8.5 * radial_w
             else:
                 # Volar (palmar) trimline: lower across central palm (below distal palmar crease) &
-                # sweeps smoothly around thenar eminence (14 mm radial) while matching dorsal at ulnar seam (10 mm)!
+                # sweeps smoothly around thenar eminence (14 mm radial) while matching dorsal at ulnar seam (10 mm)
                 center_w = np.maximum(0.0, 1.0 - ulnar_w - radial_w)
-                dip = 10.0 * ulnar_w + 7.0 * center_w + 14.0 * radial_w
+                dip = 10.0 * ulnar_w + 7.5 * center_w + 14.0 * radial_w
         else:
             relative = (theta - np.deg2rad(p.hand_notch_angle_deg) + np.pi) % (2 * np.pi) - np.pi
             width = np.deg2rad(p.hand_notch_width_deg) / 2
@@ -794,7 +795,7 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             use_voronoi = False
 
     if not use_voronoi:
-        # Fallback / solid-shell mode: structured all-quad tiles
+        # Strict symmetry filter: eliminate any skinny or lopsided transition holes near narrow wrist
         def _cell_ok(u0, u1, v0, v1):
             zm = float(np.clip(fit.start + 0.5 * (v0 + v1) * length, fit.zs[0], fit.zs[-1]))
             th_m = float(low + (high - low) * 0.5 * (u0 + u1))
@@ -802,10 +803,10 @@ def build_piece(mesh, p, opposite=False, progress=None, fit=None):
             r_loc = float(fit.interp([[zm, th_wrap]])[0])
             w_mm = abs(u1 - u0) * (high - low) * r_loc
             h_mm = abs(v1 - v0) * length
-            if w_mm < 11.5 or h_mm < 11.5:
+            if w_mm < 12.5 or h_mm < 12.5:
                 return False
             ar = max(w_mm / max(h_mm, 1e-6), h_mm / max(w_mm, 1e-6))
-            return ar <= 1.55
+            return ar <= 1.42
 
         uv, q, holes, slots = _tiles(
             cols,
