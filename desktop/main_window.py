@@ -232,7 +232,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v5.0 • Voronoi + Fusion Form")
+        b = QLabel("Desktop v5.0 • Research Prototype")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -658,11 +658,11 @@ class SplintFitStudioWindow(QMainWindow):
         )
         self._add_preset_card(
             lay,
-            "3. Kiểu lưới thoáng khí (Voronoi mật độ biến thiên)",
+            "3. Kiểu lưới thoáng khí (Lưới tổ ong đều bo góc)",
             "vent",
-            [("honeycomb", "Lưới Voronoi mở\nGân ≥ 4,2 mm, bo góc"), ("moderate", "Voronoi thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
+            [("honeycomb", "Lưới tổ ong mở\nĐều đẹp, gân ~5 mm"), ("moderate", "Thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
             "honeycomb",
-            subtitle="Lưới Voronoi thư giãn Lloyd (ô lớn giữa cẳng tay, nhỏ dần về 2 đầu), cách mép ≥ 6,5 mm & giữ đặc cổ tay.",
+            subtitle="Lưới lục giác bo tròn so le đều, tự lọc bỏ lỗ dẹt/cắt cụt, giữ đặc cổ tay & bo vát 3D 4 lớp.",
         )
         self._add_preset_card(
             lay,

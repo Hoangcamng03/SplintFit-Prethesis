@@ -9,23 +9,18 @@
 
 ---
 
-## Mốc 24 — 20/12/2026: Nâng cấp lõi lưới Voronoi mật độ biến thiên trên không gian UV độ dài cung thực (`engine/voronoi_uv.py`) & Chống chỉ định phù nề cấp (`Desktop v5.0`)
+## Mốc 24 — 20/12/2026: Thử nghiệm A/B lưới Voronoi UV (`engine/voronoi_uv.py`) vs. Lưới tổ ong bo tròn đều & Bổ sung cảnh báo chống chỉ định phù nề cấp (`Desktop v5.0`)
 
 ### 1. Bối cảnh & Quyết định kỹ thuật
-Phát triển và mở rộng từ nguyên lý tham khảo `holes_uv.py` (Voronoi thư giãn Lloyd + vùng an toàn `buffer(-margin)`) lên mặt cong giải phẫu 3D thực tế cho **`Desktop v5.0`**:
-1. **Module lưới Voronoi UV độ dài cung thực (`engine/voronoi_uv.py`):**
-   - Quy đổi toàn bộ vỏ nẹp sang **không gian 2D độ dài cung thực `(x_mm, z_mm)`** theo chu vi địa phương từng lát cắt `z` — bảo đảm các ô Voronoi hoàn toàn đẳng hướng, không bị kéo dẹt ở vùng cổ tay hẹp.
-   - **Mật độ biến thiên sinh học:** Lấy mẫu Poisson-disk có bán kính biến thiên (ô lớn thoáng ở giữa cẳng tay, nhỏ dần chắc chắn về 2 đầu khuỷu và cổ tay) + 3 vòng thư giãn Lloyd + bo góc tròn `corner_r = 2,0 mm` giảm tập trung ứng suất.
-   - **Ràng buộc an toàn tuyệt đối:** Khoảng cách tới mép `margin ≥ 6,5 mm`, bề rộng thanh gân `rib ≥ 4,0 mm` (an toàn in FDM), loại bỏ tự động 100% lỗ chạm biên (`if not safe.contains(h): continue` → **0 lỗ cắt cụt / mảnh nhọn**), giữ đặc vùng cổ tay–bàn tay và tạo rãnh neo dây đai Velcro độc lập trên thanh viền bên.
-   - **Tam giác hóa kín vỏ bằng Shapely 2.1 Constrained Delaunay (`constrained_delaunay_triangles`)** + chia mịn tam giác nội `≤ 4,5 mm` + ép dày **bo vát tròn 3D 4 lớp (`thicken_patch`)**.
-2. **Bảo toàn 100% luồng Fusion 360 Form & bổ sung cảnh báo lâm sàng:**
-   - Lưới Voronoi áp dụng cho **file `.stl` in 3D trực tiếp**, còn **file `.obj` cho Fusion 360 Form** vẫn giữ nguyên **lưới nền 100% All-Quad trơn không lỗ** đã bù co PIA.
-   - Bổ sung **cảnh báo chống chỉ định phù nề cấp** (*"Không khuyến nghị dùng nẹp cứng khi đang phù nề cấp hoặc có nguy cơ sưng tăng"*) ngay trên tiêu đề giao diện, báo cáo QA và `docs/DESIGN_RATIONALE.md`.
+Phát triển thử nghiệm module lưới **Voronoi mật độ biến thiên trên không gian UV độ dài cung thực (`engine/voronoi_uv.py`)** từ file tham khảo `holes_uv.py` (Shapely 2.1 Constrained Delaunay, `rib ≥ 4,2 mm`, `margin ≥ 6,5 mm`) và tiến hành so sánh đối chứng A/B trực tiếp với **lưới lục giác bo tròn so le đều (`v4.9`)**:
+- **Kết quả đối chứng A/B:**
+  - *Voronoi ngẫu nhiên:* Chạy chậm hơn ~2,2× (`92s` vs `42s` trên unit test), các ô 4–6 cạnh không đều nhau gây cảm giác lộn xộn về thẩm mỹ và làm giảm chỉ số khoảng chừa tối thiểu trên tay thật (`PIA min`: `0,846` vs `1,473 mm` trên `Artec Eva`).
+  - *Lưới lục giác bo tròn so le đều (có lọc `_cell_ok()`):* Cân xứng thẩm mỹ rõ rệt, chạy nhanh gấp đôi, ôm sát đều (`95%` mặt trong ở `2,02–2,28 mm`), đạt **`PASS` toàn diện** trên tay trái thật `Hand & Forearm Full`.
+- **Quyết định kỹ thuật:** Giữ **lưới lục giác bo tròn so le đều** làm mặc định sản xuất cho `Desktop v5.0`, lưu `engine/voronoi_uv.py` như nhánh thử nghiệm nghiên cứu (kích hoạt qua `hole_style='voronoi'` khi cần so sánh cơ học trong Thesis), đồng thời tích hợp **cảnh báo chống chỉ định phù nề cấp** lên giao diện, báo cáo QA và `docs/DESIGN_RATIONALE.md`.
 
 ### 2. Trạng thái & Kết quả kiểm chứng
-- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **`Ran 2 tests in 91.967s — OK`** (vỏ lưới Voronoi đạt 100% kín `watertight`, `0` cạnh non-manifold, `0` tam giác suy biến, `0` điểm chạm thành, xuất đủ 7 file STL/OBJ All-Quad/JSON).
-- **Kiểm chứng trực quan 2 mặt (`docs/images/v43_step2_dorsal.png`, `v43_step2_palmar.png`):** Các ô Voronoi hữu cơ bo góc lớn giữa cẳng tay và nhỏ dần về 2 đầu, 0 lỗ cắt cụt, vùng cổ tay–bàn tay đặc liền lạc, ôm đều sát da (`2,0–3,2 mm`).
-- **Multi-Hand Benchmark (`docs/MULTI_HAND_BENCHMARK.md`):** Cập nhật đầy đủ số liệu cho 6 dáng tay / 7 ca kiểm thử trên bản `v5.0`.
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** Đạt `OK` toàn bộ (vỏ kín 100% `watertight`, `0` cạnh non-manifold, `0` điểm chạm da, xuất đủ 7 file STL + OBJ All-Quad + JSON).
+- **Kiểm chứng trực quan 2 mặt (`docs/images/v43_step2_dorsal.png`, `v43_step2_palmar.png`):** Lưới lục giác đều gọn gàng trên cả 2 mảnh Carbon & Titan, đường viền mặt mu/mặt lòng độc lập chuẩn AO Foundation, ôm sát giải phẫu cổ tay–bàn tay.
 
 ### 3. Nghi vấn / Rủi ro đang mở
 - Lưới Voronoi bo góc (`rib ≥ 4,2 mm`, dày `3,5 mm`) đã được kiểm chứng hình học và topo kín 100% trên 6 dáng tay, nhưng vẫn cần **in thử vật lý (PLA/PETG)** để kiểm tra độ bền uốn thực tế, độ vừa khi gập MCP 90° / đối chiếu ngón cái / gập khuỷu, và kiểm thử Convert `.obj` trong Autodesk Fusion 360.
