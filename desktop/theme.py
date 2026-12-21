@@ -241,6 +241,30 @@ QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
     border-color: #0F766E;
 }
 
+QComboBox QAbstractItemView {
+    background-color: #FFFFFF;
+    color: #0F172A;
+    border: 1px solid #CBD5E1;
+    border-radius: 7px;
+    padding: 4px;
+    outline: 0;
+    selection-background-color: #CCFBF1;
+    selection-color: #0F766E;
+}
+
+QComboBox QAbstractItemView::item {
+    min-height: 26px;
+    padding: 4px 8px;
+    color: #0F172A;
+    background-color: #FFFFFF;
+}
+
+QComboBox QAbstractItemView::item:hover,
+QComboBox QAbstractItemView::item:selected {
+    background-color: #CCFBF1;
+    color: #0F766E;
+}
+
 QSlider::groove:horizontal {
     height: 6px;
     background: #CBD5E1;

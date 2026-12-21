@@ -93,9 +93,10 @@ CLINICAL_PRESETS = {
         "rigid": {"thickness": 4.0},
     },
     "vent": {
-        "honeycomb": {"ventilation": True, "hole_pitch": 16.5, "hole_ratio": 0.68},
-        "moderate": {"ventilation": True, "hole_pitch": 22.0, "hole_ratio": 0.52},
-        "solid": {"ventilation": False, "hole_pitch": 22.0, "hole_ratio": 0.48},
+        "open": {"ventilation": True, "hole_pitch": 31.0, "hole_ratio": 0.54},
+        "honeycomb": {"ventilation": True, "hole_pitch": 25.0, "hole_ratio": 0.48},
+        "moderate": {"ventilation": True, "hole_pitch": 20.0, "hole_ratio": 0.38},
+        "solid": {"ventilation": False, "hole_pitch": 25.0, "hole_ratio": 0.48},
     },
     "notch": {
         "wide": {"depth": 22.0},
@@ -120,7 +121,7 @@ def _sanitize_name(value: str, default: str = "CASE-001") -> str:
 
 def _quad_polydata(points: np.ndarray, quads: np.ndarray) -> pv.PolyData:
     faces = np.column_stack((np.full(len(quads), 4, dtype=np.int64), quads)).ravel()
-    return pv.PolyData(np.asarray(points, dtype=float), faces)
+    return pv.PolyData(np.array(points, dtype=float, copy=True), faces)
 
 
 def _ring_polydata(center: np.ndarray, axis_z: np.ndarray, radius: float, n: int = 48) -> pv.PolyData:
@@ -169,7 +170,7 @@ class SplintFitStudioWindow(QMainWindow):
         super().__init__()
         self.offscreen = offscreen
         self.settings = QSettings("SplintFit", "SplintFitStudioDesktop")
-        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v5.0)")
+        self.setWindowTitle("SplintFit Studio — Nguyên mẫu thiết kế nẹp 3D cá thể hóa (Desktop v6.0)")
         icon_path = Path(__file__).resolve().parent / "splintfit_3d.ico"
         if icon_path.is_file():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -232,7 +233,7 @@ class SplintFitStudioWindow(QMainWindow):
         row1.setSpacing(6)
         t = QLabel("SplintFit Studio")
         t.setObjectName("brandTitle")
-        b = QLabel("Desktop v5.0 • Research Prototype")
+        b = QLabel("Desktop v6.0 • Organic Surface Engine")
         b.setObjectName("badgePill")
         row1.addWidget(t)
         row1.addWidget(b)
@@ -407,6 +408,8 @@ class SplintFitStudioWindow(QMainWindow):
     def _scroll_wrap(self, widget: QWidget) -> QScrollArea:
         sc = QScrollArea()
         sc.setWidgetResizable(True)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        widget.setMinimumWidth(0)
         sc.setWidget(widget)
         return sc
 
@@ -536,6 +539,19 @@ class SplintFitStudioWindow(QMainWindow):
         self.cmb_thumb_side.addItem("Cạnh trái (-90°)", "minus")
         self.cmb_thumb_side.hide()
 
+        ts_row0 = QHBoxLayout()
+        ts_row0.addWidget(QLabel("Hình thái lâm sàng:"))
+        self.cmb_morphology = QComboBox()
+        self.cmb_morphology.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_morphology.setMinimumContentsLength(16)
+        self.cmb_morphology.addItem("1. Vòng mở ngón cái (Open-Thumb Loop)", "open_thumb_loop")
+        self.cmb_morphology.addItem("2. Khoét chữ U tự do (Thumb-Free U)", "thumb_free_u")
+        self.cmb_morphology.addItem("3. Ôm cố định ngón cái (Thumb Spica)", "thumb_spica")
+        self.cmb_morphology.addItem("4. Cẳng tay – cổ tay (Forearm Cuff)", "forearm_cuff")
+        self.cmb_morphology.currentIndexChanged.connect(self._on_morphology_changed)
+        ts_row0.addWidget(self.cmb_morphology, 1)
+        ts_col.addLayout(ts_row0)
+
         ts_row1 = QHBoxLayout()
         ts_row1.addWidget(QLabel("Cỡ lỗ xỏ ngón cái:"))
         for label, h_val, deg_val in [("Nhỏ", 26.0, 14.0), ("Vừa", 30.0, 18.0), ("Rộng", 36.0, 24.0)]:
@@ -640,6 +656,18 @@ class SplintFitStudioWindow(QMainWindow):
             "bivalve",
             subtitle="Nẹp 2 mảnh dễ tháo lắp và ôm đều hai mặt; nẹp 1 mảnh nhẹ hơn.",
         )
+        c_seam, l_seam = _make_card("Kiểu đường ghép 2 mảnh (Chống trượt dọc trục)")
+        self.cmb_seam_style = QComboBox()
+        self.cmb_seam_style.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_seam_style.setMinimumContentsLength(16)
+        self.cmb_seam_style.addItem("Đường ghép lượn sóng chống trượt (Sinusoidal Anti-Shear)", "wavy")
+        self.cmb_seam_style.addItem("Đường ghép thẳng truyền thống (Straight Seam)", "straight")
+        l_seam.addWidget(self.cmb_seam_style)
+        s_hint = QLabel("Đường ghép lượn sóng giúp 2 mảnh khớp chống trượt dọc khi buộc dây, kết hợp đáy khuỷu phẳng in đứng FDM.")
+        s_hint.setProperty("class", "muted")
+        s_hint.setWordWrap(True)
+        l_seam.addWidget(s_hint)
+        lay.addWidget(c_seam)
         self._add_preset_card(
             lay,
             "1. Độ rộng bên trong nẹp (khe hở với da)",
@@ -658,12 +686,31 @@ class SplintFitStudioWindow(QMainWindow):
         )
         self._add_preset_card(
             lay,
-            "3. Kiểu lưới thoáng khí (Lưới tổ ong đều bo góc)",
+            "3. Độ thưa/khít của lưới thoáng khí (vỏ in 3D)",
             "vent",
-            [("honeycomb", "Lưới tổ ong mở\nĐều đẹp, gân ~5 mm"), ("moderate", "Thoáng vừa\nThành đặc chắc hơn"), ("solid", "Vỏ kín\nKhông đục lỗ")],
+            [
+                ("open", "Thưa / Lỗ lớn\nThoáng nhất (31 mm)"),
+                ("honeycomb", "Tiêu chuẩn\nCân bằng (25 mm)"),
+                ("moderate", "Khít / Lỗ nhỏ\nChắc hơn (20 mm)"),
+                ("solid", "Vỏ kín\nKhông đục lỗ"),
+            ],
             "honeycomb",
-            subtitle="Lưới lục giác bo tròn so le đều, tự lọc bỏ lỗ dẹt/cắt cụt, giữ đặc cổ tay & bo vát 3D 4 lớp.",
+            subtitle="Chọn độ thưa/rộng của lưới lỗ oval hữu cơ trên vỏ in 3D (có thể tinh chỉnh số mm trong phần Nâng cao).",
         )
+        c_quad, l_quad = _make_card("Độ thưa/mịn lưới Quad cho Fusion 360 (.obj)")
+        self.cmb_quad_density = QComboBox()
+        self.cmb_quad_density.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_quad_density.setMinimumContentsLength(16)
+        self.cmb_quad_density.addItem("Lưới thưa (ô ~12 mm) — Ít ô nhất, kéo Edit Form rất mượt", 12.0)
+        self.cmb_quad_density.addItem("Lưới vừa (ô ~8 mm) — Tiêu chuẩn cân bằng", 8.0)
+        self.cmb_quad_density.addItem("Lưới mịn (ô ~5,5 mm) — Nhiều ô, bám sát đường cong nhỏ", 5.5)
+        self.cmb_quad_density.setCurrentIndex(1)
+        l_quad.addWidget(self.cmb_quad_density)
+        q_hint = QLabel("Chỉ ảnh hưởng số ô tứ giác trong file .obj xuất sang Fusion 360 Form (không làm đổi độ dày vỏ in 3D).")
+        q_hint.setProperty("class", "muted")
+        q_hint.setWordWrap(True)
+        l_quad.addWidget(q_hint)
+        lay.addWidget(c_quad)
         self._add_preset_card(
             lay,
             "4. Kiểu mép đầu cổ tay (chỉ dùng khi không bọc bàn tay)",
@@ -770,8 +817,9 @@ class SplintFitStudioWindow(QMainWindow):
         _add_explained("Chiều cao lỗ xỏ ngón cái:", self.sp_thumb_h, "Độ dài dọc theo tay của lỗ ngón cái (tăng nếu bị cấn gốc ngón cái).")
         _add_explained("Độ mở rộng lỗ ngón cái:", self.sp_thumb_deg, "Góc mở sang 2 mảnh — tăng lên nếu lỗ xỏ ngón cái bị chật.")
         _add_explained("Vị trí lỗ ngón cái (từ đầu tay):", self.sp_thumb_dist, "Khoảng cách từ mép đầu bàn tay lùi xuống cổ tay (tăng để dịch xuống cổ tay).")
-        _add_explained("Số dây đai Velcro:", self.sp_strap_count, "Tạo dải nhựa đặc & khe luồn dây ở ngoài vỏ (không cắt lỗ thoáng vào vùng dây).")
-        _add_explained("Chiều rộng dây Velcro:", self.sp_strap_width, "Bề rộng dây đai dự kiến (15 / 20 / 25 mm) để tính khe luồn dây.")
+        # Keep strap backing widgets hidden (already exposed as clean preset cards 5 & 6 above — no duplicate rows!)
+        self.sp_strap_count.hide()
+        self.sp_strap_width.hide()
 
         adv_frame.hide()
         lay.addWidget(adv_frame)
@@ -804,21 +852,39 @@ class SplintFitStudioWindow(QMainWindow):
             sub.setStyleSheet("font-size: 11px; color: #64748B; background: transparent;")
             sub.setWordWrap(True)
             cl.addWidget(sub)
-        row = QHBoxLayout()
-        row.setSpacing(6)
         grp = QButtonGroup(self)
         grp.setExclusive(True)
-        for val, label in items:
-            btn = QPushButton(label)
-            btn.setCheckable(True)
-            btn.setProperty("class", "presetCard")
-            if val == default_val:
-                btn.setChecked(True)
-            btn.clicked.connect(lambda _c=False, gk=group_key, v=val: self._apply_preset(gk, v))
-            grp.addButton(btn)
-            row.addWidget(btn)
+        if len(items) >= 4:
+            grid = QGridLayout()
+            grid.setSpacing(6)
+            for idx, (val, label) in enumerate(items):
+                btn = QPushButton(label)
+                btn.setCheckable(True)
+                btn.setProperty("class", "presetCard")
+                btn.setProperty("preset_val", val)
+                btn.setMinimumWidth(0)
+                if val == default_val:
+                    btn.setChecked(True)
+                btn.clicked.connect(lambda _c=False, gk=group_key, v=val: self._apply_preset(gk, v))
+                grp.addButton(btn)
+                grid.addWidget(btn, idx // 2, idx % 2)
+            cl.addLayout(grid)
+        else:
+            row = QHBoxLayout()
+            row.setSpacing(6)
+            for val, label in items:
+                btn = QPushButton(label)
+                btn.setCheckable(True)
+                btn.setProperty("class", "presetCard")
+                btn.setProperty("preset_val", val)
+                btn.setMinimumWidth(0)
+                if val == default_val:
+                    btn.setChecked(True)
+                btn.clicked.connect(lambda _c=False, gk=group_key, v=val: self._apply_preset(gk, v))
+                grp.addButton(btn)
+                row.addWidget(btn)
+            cl.addLayout(row)
         self.preset_groups[group_key] = grp
-        cl.addLayout(row)
         parent_lay.addWidget(card)
 
     # ---------- Step 4: Inspect ----------
@@ -1159,6 +1225,19 @@ class SplintFitStudioWindow(QMainWindow):
                 "error",
             )
             return
+        # AO Foundation Clinical Gate: refuse to silently build a below-wrist sleeve when scan has holes at the wrist/palm!
+        if self.safe_frame and self.safe_frame.get("wrist_data_incomplete"):
+            uncov = float(self.safe_frame.get("distal_uncovered_mm", 0.0))
+            self.chk_boundaries.setChecked(True)
+            self._go_to_step(1)
+            self._render_scene(reset_cam=True)
+            self._set_status(
+                f"CHẶN LÂM SÀNG (AO Foundation): Bản quét có lỗ thủng/cạnh hở (đường màu đỏ) ngay vùng cổ tay–bàn tay "
+                f"(còn {uncov:.0f} mm cổ tay–bàn tay phía trên không khép kín) → không thể dựng nẹp băng qua khớp cổ tay. "
+                "Hệ thống không tự vá lỗ; vui lòng quét bổ sung vùng cổ tay–bàn tay.",
+                "error",
+            )
+            return
         if self.chk_auto_build.isChecked():
             ok = self.run_build(stay_on_step=True)
             if not ok and auto_thumb:
@@ -1192,6 +1271,10 @@ class SplintFitStudioWindow(QMainWindow):
             # Clean straight palmar edge works best with the radial thumb-arch cutout
             self.sp_notch_depth.setValue(0.0)
         self._reset_safe_sliders()
+
+    def _on_morphology_changed(self):
+        if self.active_mesh is not None and self.chk_thumb_mode.isChecked():
+            self.run_build(stay_on_step=True)
 
     def _sync_thumb_dist_quick(self, val: float):
         if abs(self.sp_thumb_dist.value() - val) > 1e-4:
@@ -1327,6 +1410,10 @@ class SplintFitStudioWindow(QMainWindow):
             thumb_center_from_distal_mm=float(self.sp_thumb_dist.value()),
             strap_count=int(self.sp_strap_count.currentData() or 3),
             strap_width_mm=float(self.sp_strap_width.value()),
+            surface_organic=True,
+            morphology=str(self.cmb_morphology.currentData() or "open_thumb_loop") if use_thumb else "forearm_cuff",
+            seam_style=str(self.cmb_seam_style.currentData() or "wavy"),
+            quad_cell_mm=float(self.cmb_quad_density.currentData() or 8.0),
             max_sampled_deviation_mm=14.0 if use_thumb else 1.5,
             auto_orient_open_normals=True,
         )
@@ -1521,20 +1608,35 @@ class SplintFitStudioWindow(QMainWindow):
             pieces = self.build_result.get("pieces") or [self.build_result]
             explode = float(self.sl_explode.value())
             sep_dir = np.array([1.0, 0.0, 0.0])
-            if self.landmarks["proximal"] and self.landmarks["distal"] and self.landmarks["side"]:
+            z_axis = None
+            if self.landmarks["proximal"] and self.landmarks["distal"]:
+                a = np.asarray(self.landmarks["proximal"], dtype=float)
+                b = np.asarray(self.landmarks["distal"], dtype=float)
+                zn = float(np.linalg.norm(b - a))
+                if zn > 1e-6:
+                    z_axis = (b - a) / zn
+            if len(pieces) > 1 and pieces[0].get("shell") is not None and pieces[1].get("shell") is not None:
+                c0 = np.asarray(pieces[0]["shell"].center, dtype=float)
+                c1 = np.asarray(pieces[1]["shell"].center, dtype=float)
+                v = c0 - c1
+                if z_axis is not None:
+                    v = v - z_axis * float(v @ z_axis)
+                if np.linalg.norm(v) > 1e-4:
+                    sep_dir = v / np.linalg.norm(v)
+            elif z_axis is not None and self.landmarks["side"]:
                 a = np.asarray(self.landmarks["proximal"], dtype=float)
                 b = np.asarray(self.landmarks["distal"], dtype=float)
                 s = np.asarray(self.landmarks["side"], dtype=float)
-                z = (b - a) / max(np.linalg.norm(b - a), 1e-6)
                 x = s - 0.5 * (a + b)
-                x -= z * (x @ z)
+                x -= z_axis * (x @ z_axis)
                 if np.linalg.norm(x) > 1e-4:
                     sep_dir = x / np.linalg.norm(x)
 
             # Commercial medical-orthosis palette (ActivArmor-style Matte Carbon Charcoal & Matte Titanium Slate)
             colors = ["#1E293B", "#64748B"]
             quad_colors = ["#F59E0B", "#0EA5E9"]
-            shell_opacity = 0.44 if self.chk_xray.isChecked() else 1.0
+            # Auto-ghost the solid shell whenever Lưới Quad is toggled on so the inner All-Quad cage is 100% visible
+            shell_opacity = 0.22 if self.chk_quad.isChecked() else (0.44 if self.chk_xray.isChecked() else 1.0)
             for idx, piece in enumerate(pieces):
                 shift = sep_dir * (explode if idx == 0 else -explode) if len(pieces) > 1 else np.zeros(3)
                 if self.chk_shell.isChecked() and piece.get("shell") is not None:
@@ -1555,7 +1657,7 @@ class SplintFitStudioWindow(QMainWindow):
                     qm = _quad_polydata(*piece["quad"])
                     if explode > 0:
                         qm.translate(shift, inplace=True)
-                    self.plotter.add_mesh(qm, style="wireframe", color=quad_colors[idx % 2], line_width=1.5)
+                    self.plotter.add_mesh(qm, style="wireframe", color=quad_colors[idx % 2], line_width=2.0)
                 if self.chk_heatmap.isChecked() and piece.get("inner") is not None:
                     inn = piece["inner"].copy()
                     if explode > 0:

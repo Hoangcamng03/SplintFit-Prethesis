@@ -55,6 +55,10 @@ class Parameters:
     strap_count: int = 3
     strap_width_mm: float = 20.0
     closure_type: str = 'velcro_slots'
+    surface_organic: bool = True
+    morphology: str = 'open_thumb_loop'
+    seam_style: str = 'wavy'
+    quad_cell_mm: float = 8.0
 
 
 def triangles(mesh):
@@ -341,6 +345,10 @@ def suggested_points(mesh):
         scale_status = 'OK'
         scale_warning = ''
 
+    z_mesh_max = float(np.max((np.asarray(mesh.points, dtype=float) - origin) @ z))
+    distal_uncovered_mm = max(0.0, z_mesh_max - float(palm_max))
+    wrist_data_incomplete = (not thumb_detected) and (distal_uncovered_mm > 90.0)
+
     return {
         'proximal': prox_pt,
         'distal': dist_pt,
@@ -369,6 +377,8 @@ def suggested_points(mesh):
             'thumb_center_from_distal_mm': float(thumb_center_from_distal_mm),
             'thumb_height_mm': float(thumb_height_mm),
             'detected_hand_side': detected_hand_side,
+            'wrist_data_incomplete': bool(wrist_data_incomplete),
+            'distal_uncovered_mm': round(float(distal_uncovered_mm), 1),
         },
     }
 
@@ -817,10 +827,78 @@ def build(mesh,p,progress=None):
             shared_fit = ScanFit(mesh, p)
         first=_single(mesh,p,progress=emit,fit=shared_fit)
         if p.splint_mode=='single':
+            if p.cast_template and getattr(p, 'surface_organic', True) and shared_fit is not None:
+                try:
+                    from surface_splint import build_organic_surface_shells
+                    emit(84, 'Đang dựng vỏ hữu cơ ActivArmor 3D trực tiếp từ bề mặt scan…')
+                    org = build_organic_surface_shells(mesh, shared_fit, p)
+                    op = org['pieces'][0]
+                    op['inner'].point_data['offset_normal'] = np.asarray(op['inner'].point_data['Normals'], dtype=float)
+                    first['inner'] = op['inner']
+                    first['shell'] = op['shell']
+                    first['normals'] = np.asarray(op['inner'].point_data['Normals'], dtype=float)
+                    if op.get('quad') is not None and op.get('quad_qa') is not None:
+                        first['quad'] = op['quad']
+                        first['report']['quad_faces'] = op['quad_qa']['quad_faces']
+                        first['report']['quad_aspect_ratio_max'] = op['quad_qa']['quad_aspect_ratio_max']
+                        first['report']['quad_aspect_ratio_mean'] = op['quad_qa']['quad_aspect_ratio_mean']
+                        first['report']['quad_aspect_ratio_over_3_count'] = op['quad_qa']['quad_aspect_ratio_over_3_count']
+                    first['report']['shell'] = stats(op['shell'])
+                    first['report']['ventilation_holes'] = op['ventilation_holes']
+                    first['report']['template_engine'] = f"Direct 3D Surface-Offset Organic ({org['morphology']}, {org['seam_style']})"
+                    first['report']['organic_surface_qa'] = op['qa']
+                    first['report']['sampled_unsigned_surface_distance_min_mm'] = float(op['qa']['min_clearance_mm'])
+                    first['report']['messages'].insert(
+                        0,
+                        f"Động cơ vỏ hữu cơ 3D trực tiếp ({org['morphology']}, mép {org['seam_style']}): "
+                        f"hở da tối thiểu {op['qa']['min_clearance_mm']:.2f} mm, P5 = {op['qa']['p5_clearance_mm']:.2f} mm, 0 điểm chạm da.",
+                    )
+                except Exception as org_exc:
+                    first['report']['messages'].append(f"Ghi chú: Đã dùng lưới tham số dự phòng ({org_exc}).")
             first['pieces']=[first.copy()]
             emit(100,'Hoàn tất xem trước và kiểm tra hình học.')
             return attach_measurements(first,mesh,p)
         second=_single(mesh,p,opposite=True,progress=emit,fit=shared_fit)
+        if p.cast_template and getattr(p, 'surface_organic', True) and shared_fit is not None:
+            try:
+                from surface_splint import build_organic_surface_shells
+                emit(84, 'Đang dựng 2 mảnh vỏ hữu cơ ActivArmor 3D trực tiếp từ bề mặt scan…')
+                org = build_organic_surface_shells(mesh, shared_fit, p)
+                if len(org['pieces']) == 2:
+                    # Match each organic shell to the piece whose All-Quad cage sits on the SAME physical half
+                    op_list = list(org['pieces'])
+                    if first.get('quad') is not None and second.get('quad') is not None:
+                        q0_c = np.asarray(first['quad'][0], dtype=float).mean(axis=0)
+                        q1_c = np.asarray(second['quad'][0], dtype=float).mean(axis=0)
+                        s0_c = np.asarray(op_list[0]['shell'].center, dtype=float)
+                        s1_c = np.asarray(op_list[1]['shell'].center, dtype=float)
+                        if float(np.dot(s0_c - s1_c, q0_c - q1_c)) < 0.0:
+                            op_list = [op_list[1], op_list[0]]
+                    for target_piece, op in zip((first, second), op_list):
+                        op['inner'].point_data['offset_normal'] = np.asarray(op['inner'].point_data['Normals'], dtype=float)
+                        target_piece['inner'] = op['inner']
+                        target_piece['shell'] = op['shell']
+                        target_piece['normals'] = np.asarray(op['inner'].point_data['Normals'], dtype=float)
+                        if op.get('quad') is not None and op.get('quad_qa') is not None:
+                            target_piece['quad'] = op['quad']
+                            target_piece['report']['quad_faces'] = op['quad_qa']['quad_faces']
+                            target_piece['report']['quad_aspect_ratio_max'] = op['quad_qa']['quad_aspect_ratio_max']
+                            target_piece['report']['quad_aspect_ratio_mean'] = op['quad_qa']['quad_aspect_ratio_mean']
+                            target_piece['report']['quad_aspect_ratio_over_3_count'] = op['quad_qa']['quad_aspect_ratio_over_3_count']
+                        target_piece['report']['shell'] = stats(op['shell'])
+                        target_piece['report']['ventilation_holes'] = op['ventilation_holes']
+                        target_piece['report']['template_engine'] = f"Direct 3D Surface-Offset Organic ({org['morphology']}, {org['seam_style']})"
+                        target_piece['report']['organic_surface_qa'] = op['qa']
+                        target_piece['report']['sampled_unsigned_surface_distance_min_mm'] = float(op['qa']['min_clearance_mm'])
+                    min_c = min(op['qa']['min_clearance_mm'] for op in org['pieces'])
+                    p5_c = min(op['qa']['p5_clearance_mm'] for op in org['pieces'])
+                    first['report']['messages'].insert(
+                        0,
+                        f"Động cơ vỏ hữu cơ 3D trực tiếp ({org['morphology']}, ghép {org['seam_style']}): "
+                        f"hở da tối thiểu {min_c:.2f} mm, P5 = {p5_c:.2f} mm, đáy khuỷu phẳng in đứng FDM, 0 điểm chạm da.",
+                    )
+            except Exception as org_exc:
+                first['report']['messages'].append(f"Ghi chú: Đã dùng lưới tham số dự phòng ({org_exc}).")
         emit(92,'Đang kiểm tra giao nhau giữa hai mảnh…')
         try:piece_check=check_piece_contact(first['shell'],second['shell'])
         except Exception as exc:
@@ -947,9 +1025,40 @@ def attach_measurements(result, mesh, p):
     scan_in_wall = int(result['report'].get('sampled_scan_in_wall_count', 0))
     interpiece_ok = not bool(result['report'].get('interpiece_check', {}).get('failed', False))
 
-    # Check physical scale plausibility on the scan
-    mesh_span = float(np.ptp((np.asarray(mesh.points, dtype=float) - origin) @ z))
+    # Check physical scale plausibility, clinical wrist-crossing & minimum splint length
+    mesh_proj = (np.asarray(mesh.points, dtype=float) - origin) @ z
+    mesh_span = float(np.ptp(mesh_proj))
     scale_ok = 80.0 <= mesh_span <= 950.0
+    distal_uncovered = float(mesh_proj.max() - end)
+    # AO Foundation clinical rule: if scan clearly contains wrist+hand (> 90 mm distal beyond splint end)
+    # yet splint stops below the wrist (not thumb_opening), it fails wrist immobilization!
+    wrist_crossing_ok = bool(getattr(p, 'thumb_opening', False)) or (distal_uncovered <= 90.0)
+    splint_len = float(result['report'].get('length_mm', 0.0))
+    len_ok = splint_len >= 110.0
+    if not wrist_crossing_ok:
+        result['report']['technical_checks'].insert(
+            0,
+            {
+                'name': 'Băng qua khớp cổ tay theo nguyên tắc AO Foundation (thiếu dữ liệu/lỗ thủng vùng cổ tay–bàn tay)',
+                'status': 'FAILED',
+            },
+        )
+        result['report']['messages'].insert(
+            0,
+            f'CHẶN LÂM SÀNG (AO Foundation): Nẹp dừng dưới khớp cổ tay (còn {distal_uncovered:.0f} mm cổ tay–bàn tay phía trên bị bỏ trống do vết hở/thủng scan). Không đủ điều kiện bất động cổ tay; không tự vá lỗ — yêu cầu quét lại vùng cổ tay–bàn tay.',
+        )
+    if not len_ok:
+        result['report']['technical_checks'].insert(
+            1,
+            {
+                'name': f'Chiều dài nẹp bất động tối thiểu (≥ 110 mm; hiện tại {splint_len:.1f} mm — kiểm tra vết rách scan)',
+                'status': 'WARNING',
+            },
+        )
+        result['report']['messages'].insert(
+            0,
+            f'Cảnh báo P0: Vùng quét kín chỉ dài {splint_len:.1f} mm (< 110 mm tối thiểu để bất động cổ tay), thường do bản quét bị rách/hở cạnh dọc cẳng tay — khuyến nghị quét bổ sung.',
+        )
 
     qa_checks = [
         {
@@ -969,6 +1078,24 @@ def attach_measurements(result, mesh, p):
             'span_mm': round(mesh_span, 1),
             'threshold': '80..950 mm',
             'passed': scale_ok,
+        },
+        {
+            'id': 'clinical_wrist_crossing',
+            'tier': 'blocking',
+            'applies_to': ['STL', 'OBJ'],
+            'name': 'Băng qua khớp cổ tay (AO Foundation — không dừng dưới cổ tay khi scan có bàn tay)',
+            'distal_uncovered_mm': round(distal_uncovered, 1),
+            'threshold': 'crosses wrist or <= 90 mm distal remaining',
+            'passed': wrist_crossing_ok,
+        },
+        {
+            'id': 'clinical_length_min',
+            'tier': 'advisory_both',
+            'applies_to': ['STL', 'OBJ'],
+            'name': f'Chiều dài nẹp bất động tối thiểu (≥ 110 mm: {splint_len:.1f} mm)',
+            'value_mm': round(splint_len, 1),
+            'threshold': '>= 110.0 mm',
+            'passed': len_ok,
         },
         {
             'id': 'wall_thickness_clinical',

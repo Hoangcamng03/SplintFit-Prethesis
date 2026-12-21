@@ -1,18 +1,18 @@
-# SplintFit Studio (`v5.0`)
+# SplintFit Studio (`v6.0`)
 
-Ứng dụng máy tính Windows độc lập (**PyQt6 + PyVistaQt**, chạy 100% cục bộ offline) hỗ trợ quy trình bán tự động từ **file quét 3D cánh tay** đến **nẹp 2 mảnh lưới Voronoi mật độ biến thiên bo góc (kiểu ActivArmor, độ dày `3,0–4,0 mm`, mặc định `3,5 mm`, gân `≥ 4,2 mm`, cách mép `≥ 6,5 mm`, bo vát tròn 3D 4 lớp) in 3D trực tiếp**, với **đường viền mặt mu/mặt lòng độc lập chuẩn AO Foundation**, đồng thời xuất **lưới nền All-Quad (`.obj`) đã bù co smoothing PIA** cho **Autodesk Fusion 360 (Form / T-Spline)**.
+Ứng dụng máy tính Windows độc lập (**PyQt6 + PyVistaQt**, chạy 100% cục bộ offline) hỗ trợ quy trình bán tự động từ **file quét 3D cánh tay** đến **nẹp 2 mảnh vỏ hữu cơ 3D trực tiếp (`Direct 3D Surface-Offset Organic`, độ dày `3,0–4,0 mm`, mặc định `3,5 mm`, gân bo tròn Taubin, đường ghép lượn sóng chống trượt trục, đáy gần khuỷu cắt phẳng in đứng FDM)** theo nguyên tắc **AO Foundation**, đồng thời xuất **lưới nền All-Quad (`.obj`) cắt trực tiếp trên bề mặt 3D đã bù co smoothing PIA** cho **Autodesk Fusion 360 (Form / T-Spline)**.
 
-> **Lưu ý lâm sàng:** Nguyên mẫu nghiên cứu — **chống chỉ định sử dụng cho chi đang phù nề cấp** hoặc có nguy cơ sưng tăng; chưa kiểm chứng lâm sàng.
+> **Lưu ý lâm sàng:** Nguyên mẫu nghiên cứu — **chống chỉ định sử dụng cho chi đang phù nề cấp** hoặc có nguy cơ sưng tăng; **100% Zero-Touch No Hole Filling** (không sửa mesh bệnh nhân, chặn lâm sàng khi bản quét bị thủng vùng cổ tay–bàn tay); chưa kiểm chứng lâm sàng.
 
-## Kết quả trực quan (`v5.0` — Lưới Voronoi mật độ biến thiên trên `Artec3D_Eva_Arm_arm.stl`)
+## Kết quả trực quan (`v6.0` — Động cơ vỏ hữu cơ 3D & Lưới All-Quad trên `Artec3D_Eva_Arm_arm.stl`)
 
-| Mặt mu bàn tay (Vành lỗ ngón cái đặc chắc) | Mặt lòng bàn tay (Thanh ôm lòng kín khít) |
-| :---: | :---: |
-| ![Mặt mu bàn tay](docs/images/v43_step2_dorsal.png) | ![Mặt lòng bàn tay](docs/images/v43_step2_palmar.png) |
+| Vỏ hữu cơ 3D & Đường ghép lượn sóng chống trượt (4 góc nhìn) |
+| :---: |
+| ![Vỏ hữu cơ v6.0](docs/images/v60_live_app_4views.png) |
 
-| Bước 4: Kiểm tra QA & Nút chỉnh nhanh 1-click | Bước 5: Xuất 7 file (In 3D ngay + Fusion 360) |
-| :---: | :---: |
-| ![Bước 4 QA](docs/images/v43_step4_qa_1click.png) | ![Bước 5 Export](docs/images/v43_step5_export_2path.png) |
+| Lưới All-Quad cắt trên bề mặt 3D (`8 mm` vs `12 mm` — xuất Fusion 360 Form) |
+| :---: |
+| ![Lưới All-Quad v6.0](docs/images/v60_surface_quad_verified.png) |
 
 ## Tính năng cốt lõi
 - **Tự động nhận diện tối ưu khi nạp scan:** Tự phân biệt tay đầy đủ (bật chế độ bọc lòng bàn tay có lỗ xỏ ngón cái, tự xoay đúng cạnh quay–trụ và đặt tâm vòm đúng gốc ngón cái `t_z0 - 10 mm`) vs. cẳng tay–cổ tay chuẩn.
@@ -27,7 +27,7 @@
 ```text
 SplintFit-Prethesis/
 ├── README.md                  # Trang chủ & tổng quan dự án
-├── LABNOTE.md                 # Nhật ký phát triển (Mốc 1 → Mốc 24)
+├── LABNOTE.md                 # Nhật ký phát triển (Mốc 1 → Mốc 25)
 ├── AGENTS.md                  # Quy tắc kiểm thử & giữ kho gọn sạch
 ├── START_STUDIO.bat           # Khởi chạy nhanh trên Windows
 ├── desktop/                   # Giao diện Windows gốc (PyQt6 + PyVistaQt)
@@ -39,7 +39,7 @@ SplintFit-Prethesis/
 │   ├── MULTI_HAND_BENCHMARK.md   # Báo cáo kiểm thử đa dáng tay (6 mẫu / 7 ca)
 │   ├── STRESS_TEST_REPORT.md  # Báo cáo kiểm thử độ bền 9 kịch bản
 │   ├── PRETHESIS_REPORT_OUTLINE.md # Dàn ý báo cáo Pre-thesis
-│   └── images/                # Ảnh chụp kiểm chứng bản mới nhất (v5.0)
+│   └── images/                # Ảnh chụp kiểm chứng bản mới nhất (v6.0)
 ├── sample_data/               # File quét mẫu thử nghiệm
 └── tests/                     # Unit test hồi quy & benchmark độ bền
 ```

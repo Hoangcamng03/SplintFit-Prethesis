@@ -9,6 +9,36 @@
 
 ---
 
+## Mốc 25 — 21/12/2026: Động cơ vỏ hữu cơ 3D trực tiếp (`engine/surface_splint.py`), Đường ghép sóng sin chống trượt, Lưới All-Quad cắt trên bề mặt 3D & Cổng chặn lâm sàng AO Foundation (`Desktop v6.0`)
+
+### 1. Quyết định đã chốt & Việc đã xong
+- **Thay thế động cơ đùn vỏ in 3D `.stl` bằng Direct 3D Surface-Offset Organic (`engine/surface_splint.py`):**
+  - Đẩy trực tiếp bề mặt giải phẫu 3D ra ngoài (`+clearance + padding + 0,35 mm` bù trước Taubin) kết hợp bo mép 4 lớp, làm mượt bảo toàn thể tích **Taubin Smoothing**, đáy gần khuỷu cắt phẳng chuẩn trục Z (dựng đứng in FDM không cần support), và vùng giữ đặc (`keep-out`) quanh cổ tay, mép viền & cửa ngón cái.
+  - Hỗ trợ **4 hình thái lâm sàng** ở Bước 2 (`Open-Thumb Loop`, `Thumb-Free U`, `Thumb Spica`, `Forearm Cuff`), cắt gọn thân ngón cái (`pr > 18 mm`) tránh nhựa leo lên đốt ngón cái (đã kiểm chứng trên `tay2.stl`), mép đầu xa cắt ngang đều dưới khớp MCP.
+  - Bổ sung **Đường ghép lượn sóng chống trượt trục (`Sinusoidal Anti-Shear Seam`)** vs. đường thẳng ở Bước 3, và tự động căn hướng tách theo trục lớn giải phẫu quay–trụ.
+- **Lưới All-Quad cắt lát trực tiếp trên bề mặt 3D hữu cơ (`_build_surface_quad_cage`):**
+  - Khớp 100% với dáng vỏ nẹp (hết hoàn toàn xoắn/hụt ở cổ tay–bàn tay), kèm bộ chọn **Độ thưa/mịn lưới Quad Fusion (`.obj`)** (`12 / 8 / 5,5 mm`) và **Độ thưa/khít lỗ thoáng** (`31 / 25 / 20 mm / Vỏ kín`).
+  - Sửa triệt để lỗi dịch chuyển tách mảnh (`Explode`) đẩy ngược vào trong và lỗi tích lũy tọa độ trên `_quad_polydata`; tự động làm mờ vỏ (`22%`) khi bật `Lưới Quad`; sửa lỗi nền đen menu xổ xuống trên Windows 11 Dark Mode, xóa thanh cuộn ngang Bước 3 và bỏ 2 mục dây đai trùng lặp.
+- **Cổng chặn lâm sàng AO Foundation (`Clinical Wrist-Crossing Gate`):**
+  - Giữ nghiêm nguyên tắc **100% Zero-Touch No Hole Filling** (tuyệt đối không sửa mesh bệnh nhân). Khi bản quét có lỗ thủng/rách vùng cổ tay–bàn tay (`wrist_data_incomplete`), hệ thống **chặn xuất (`BLOCKED`)** và tô đỏ trực tiếp vị trí vết hở trên 3D thay vì tự hạ cấp thành ống bó dưới cổ tay vô nghĩa.
+
+### 2. Trạng thái hiện tại & Kết quả kiểm chứng thực nghiệm
+- **Unit Test hồi quy (`tests/test_desktop_app.py`):** **PASS 2/2 (`60,34s — OK`)**.
+- **Kiểm thử 7 mẫu cánh tay thật (`D:\SplintFit3D\Demo`):**
+  - **3/7 mẫu kín cổ tay–bàn tay (`Artec3D_Eva`, `Mesh_Tay_Khoi` khuỷu gập 90°, `tay2`)**: **PASS** (`watertight = True`, `0` điểm chạm da, `P5 = 2,03–2,07 mm`, `.obj` đạt **100% All-Quad**).
+  - **4/7 mẫu thủng/rách vùng cổ tay–bàn tay (`tay1`, `tay3`, `tay4`, `tay5`)**: **CHẶN LÂM SÀNG ĐÚNG AN TOÀN** (`7,8–9,0s`), hiển thị viền đỏ đúng lỗ thủng.
+- **Benchmark tải nặng & đa hình thái:** Đã chạy thật và lưu tại `docs/STRESS_TEST_REPORT.md` (9 kịch bản nhiễu/lỗ/xoay/tỉ lệ) và `docs/MULTI_HAND_BENCHMARK.md` (9 mẫu thật + tổng hợp).
+
+### 3. Nghi vấn / Rủi ro đang mở
+- Trên các ca có cửa ngón cái (`Artec Eva`, `Mesh_Tay_Khoi`, `tay2`), 1 hàng chuyển tiếp ngay cửa ngón cái có `Quad AR max > 3,0` (QA Gate hiện đúng `PASS_WITH_WARNINGS`); `AR trung bình = 1,33–1,37`.
+- Chưa có dữ liệu in thử vật lý (PLA/PETG), kiểm thử cơ tính và kiểm chứng Convert `.obj` trực tiếp trên Autodesk Fusion 360.
+
+### 4. Bước tiếp theo (Giai đoạn Thesis)
+- Nghiên cứu kỹ thuật **Non-Contact Relief Window / Outward Bridge** (xử lý lỗ quét nhỏ `≤ 20 mm` ở tầng vỏ nẹp mà không sửa mesh bệnh nhân).
+- In thử mẫu vật lý `v6.0`, đo sai số bản in, đánh giá biên độ vận động (gập MCP 90°, đối chiếu ngón cái, gập khuỷu) và thử nghiệm cơ học.
+
+---
+
 ## Mốc 24 — 20/12/2026: Thử nghiệm A/B lưới Voronoi UV (`engine/voronoi_uv.py`) vs. Lưới tổ ong bo tròn đều & Bổ sung cảnh báo chống chỉ định phù nề cấp (`Desktop v5.0`)
 
 ### 1. Bối cảnh & Quyết định kỹ thuật

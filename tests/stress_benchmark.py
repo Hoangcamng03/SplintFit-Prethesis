@@ -21,7 +21,7 @@ sys.path.insert(0, str(APP_ROOT / "engine"))
 
 from geometry import DesignProblem, Parameters, build, clean_surface, read_mesh, suggested_points  # noqa: E402
 
-DEFAULT_SCAN = Path(r"D:\SplintFit3D\Data\Demo\Artec3D_Eva_Arm_arm.stl")
+DEFAULT_SCAN = Path(r"D:\SplintFit3D\Demo\Artec3D_Eva_Arm_arm.stl")
 OUT_REPORT = APP_ROOT / "docs" / "STRESS_TEST_REPORT.md"
 
 

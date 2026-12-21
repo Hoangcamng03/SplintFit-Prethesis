@@ -21,13 +21,15 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 from desktop.main_window import SplintFitStudioWindow  # noqa: E402
 
 CORPUS = [
-    ("1. Artec Eva (Tay phải đầy đủ)", Path(r"D:\SplintFit3D\Data\Demo\Artec3D_Eva_Arm_arm.stl"), 1.0),
-    ("2. Hand & Forearm Full (Tay trái đầy đủ)", Path(r"C:\Users\USER\Downloads\mẫu thử code\Hand and Forearm - Full.stl"), 1.0),
-    ("3. Printables JustForearm (Chỉ cẳng tay)", Path(r"D:\SplintFit3D\Data\Demo\Printables_JustForearm.stl"), 1.0),
-    ("4a. Revopoint MIRACO (Sai đơn vị mm -> Kiểm tra chặn)", Path(r"D:\SplintFit3D\Data\Demo\Revopoint_MIRACO_HandWrist.obj"), 1.0),
-    ("4b. Revopoint MIRACO (Đúng đơn vị cm -> 158 mm)", Path(r"D:\SplintFit3D\Data\Demo\Revopoint_MIRACO_HandWrist.obj"), 10.0),
-    ("5. Synthetic Hand Envelope (Mẫu giải phẫu)", APP_ROOT / "sample_data" / "synthetic_hand_envelope_mm.stl", 1.0),
-    ("6. Synthetic Forearm (Ống cẳng tay chuẩn)", APP_ROOT / "sample_data" / "synthetic_forearm_mm.obj", 1.0),
+    ("1. Artec Eva (Tay phải đầy đủ)", Path(r"D:\SplintFit3D\Demo\Artec3D_Eva_Arm_arm.stl"), 1.0),
+    ("2. Mesh_Tay_Khoi (Khuỷu gập 90°)", Path(r"D:\SplintFit3D\Demo\Mesh_Tay_Khoi.stl"), 1.0),
+    ("3. Hand & Forearm Full (Tay trái đầy đủ)", Path(r"C:\Users\USER\Downloads\mẫu thử code\Hand and Forearm - Full.stl"), 1.0),
+    ("4. tay2 (Bàn tay khép cong)", Path(r"D:\SplintFit3D\Demo\tay2.stl"), 1.0),
+    ("5. tay3 (Cẳng tay–cổ tay)", Path(r"D:\SplintFit3D\Demo\tay3.stl"), 1.0),
+    ("6. tay4 (Cẳng tay–cổ tay)", Path(r"D:\SplintFit3D\Demo\tay4.stl"), 1.0),
+    ("7. tay5 (Scan thiếu nửa bề mặt -> Chặn)", Path(r"D:\SplintFit3D\Demo\tay5.stl"), 1.0),
+    ("8. Synthetic Hand Envelope (Mẫu giải phẫu)", APP_ROOT / "sample_data" / "synthetic_hand_envelope_mm.stl", 1.0),
+    ("9. Synthetic Forearm (Ống cẳng tay chuẩn)", APP_ROOT / "sample_data" / "synthetic_forearm_mm.obj", 1.0),
 ]
 
 OUT_MD = APP_ROOT / "docs" / "MULTI_HAND_BENCHMARK.md"
@@ -38,7 +40,11 @@ def main():
     rows = []
     for label, path, scale in CORPUS:
         if not path.is_file():
-            rows.append({"label": label, "status": "MISSING_FILE", "note": str(path)})
+            rows.append({
+                "label": label, "tris": 0, "side": "-", "mode": "-", "qa": "MISSING_FILE",
+                "len_mm": "-", "stl_min": "-", "pia_min": "-", "ar": "-", "seam": "-",
+                "time_s": 0.0, "note": str(path),
+            })
             continue
         win = SplintFitStudioWindow(offscreen=True)
         t0 = time.perf_counter()
@@ -102,10 +108,10 @@ def main():
         print(f"{r['label']} -> {r['qa']} ({r['time_s']}s) | side={r['side']} | mode={r['mode']} | len={r['len_mm']} | stl_min={r['stl_min']} | pia_min={r['pia_min']} | AR={r['ar']} | {r['note']}")
 
     lines = [
-        "# Báo cáo Kiểm thử Đa hình dạng Tay (Multi-Hand Benchmark — v4.6)",
+        "# Báo cáo Kiểm thử Đa hình dạng Tay (Multi-Hand Benchmark — v6.0)",
         "",
         f"- **Ngày chạy:** {datetime.now().strftime('%d/%m/%Y %H:%M')}",
-        "- **Mục đích:** Đánh giá độ ổn định của SplintFit Studio v4.6 (độ dày mặc định `3,5 mm`, bảo toàn khoảng hở da `>= 1,5 mm` + vùng giải áp cổ tay `+0,7 mm`) trên nhiều nguồn scan và hình dạng tay khác nhau.",
+        "- **Mục đích:** Đánh giá độ ổn định của SplintFit Studio v6.0 (Direct 3D Surface-Offset Organic + đường ghép lượn sóng chống trượt + lưới All-Quad cho Fusion 360) trên tập mẫu thật đa hình thái.",
         "",
         "| Mẫu quét | Số mặt | Bên tay | Chế độ tự chọn | QA Tổng | Dài (mm) | Hở STL min (mm) | Hở PIA min (mm) | Max Quad AR | Khe 2 mảnh (mm) | Thời gian (s) | Ghi chú |",
         "| :--- | ---: | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | :--- |",
