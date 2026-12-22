@@ -38,7 +38,10 @@ SplintFit-Prethesis/
 │   ├── EXPERIMENTAL_PROTOCOL.md  # Quy trình thực nghiệm KIRI & in 3D
 │   ├── MULTI_HAND_BENCHMARK.md   # Báo cáo kiểm thử đa dáng tay (6 mẫu / 7 ca)
 │   ├── STRESS_TEST_REPORT.md  # Báo cáo kiểm thử độ bền 9 kịch bản
+│   ├── PRETHESIS_FINAL_SUMMARY.md # Báo cáo tổng hợp tiến độ & số liệu chốt Pre-thesis (v6.0)
 │   ├── PRETHESIS_REPORT_OUTLINE.md # Dàn ý báo cáo Pre-thesis
+│   ├── SplintFit_Studio_v60_Manual.docx # Manual Word có ảnh minh họa từng bước
+│   ├── SplintFit_v60_Demo.mp4 # Video thao tác thật 1 phút 51 giây (H.264)
 │   └── images/                # Ảnh chụp kiểm chứng bản mới nhất (v6.0)
 ├── sample_data/               # File quét mẫu thử nghiệm
 └── tests/                     # Unit test hồi quy & benchmark độ bền
