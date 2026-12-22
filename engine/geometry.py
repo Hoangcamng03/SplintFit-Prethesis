@@ -1338,8 +1338,10 @@ def _write_bundle(folder, mesh, result, params, metadata):
         writer=csv.DictWriter(stream,fieldnames=keys,extrasaction='ignore');writer.writeheader()
         writer.writerows(result['report'].get('circumference_checks',[]))
     base=Path(__file__).parent
-    shutil.copyfile(base/'FUSION_FORM.md',folder/'FUSION_FORM.md')
-    shutil.copytree(base/'fusion',folder/'fusion',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+    if (base/'FUSION_FORM.md').is_file():
+        shutil.copyfile(base/'FUSION_FORM.md',folder/'FUSION_FORM.md')
+    if (base/'fusion').is_dir():
+        shutil.copytree(base/'fusion',folder/'fusion',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
     from viewer import write_viewer
     write_viewer(folder,mesh,result)
     return folder
